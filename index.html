@@ -148,7 +148,7 @@
               <span class="filter-row-label">Lọc nhanh:</span>
               <button type="button" class="quick-pill" id="high-rated-btn">★ Đánh giá ≥ 4.7</button>
               <button type="button" class="quick-pill" id="near-me-btn">📍 Gần tôi nhất</button>
-              <button type="button" class="quick-pill accent-pill" id="open-gmaps-import-btn">🗺️ Nhập quán từ Google Maps</button>
+              <button type="button" class="quick-pill accent-pill" id="quick-radar-map-btn">🔍 Quét quán quanh đây</button>
             </div>
           </div>
         </div>
@@ -156,10 +156,10 @@
         <div class="results-meta">
           <div class="results-meta-left">
             <p id="results-count">Đang hiển thị <strong>42</strong> địa điểm</p>
-            <button type="button" class="sync-pill" id="sync-status-pill" title="Nhấn để cấu hình kết nối đám mây Supabase">
+            <span class="sync-pill" id="sync-status-pill">
               <span class="sync-dot"></span>
               <span id="sync-status-text">Đang kết nối...</span>
-            </button>
+            </span>
           </div>
           <div class="results-meta-right">
             <button class="btn-link hidden" id="reset-filters-btn">Xóa bộ lọc</button>
@@ -683,8 +683,9 @@
               </select>
             </div>
           </div>
-          <div class="gmaps-search-actions">
+        <div class="gmaps-search-actions">
             <button type="submit" class="btn btn-primary btn-sm" id="gmaps-fetch-btn">Tìm quán đánh giá cao trên Google Maps</button>
+            <button type="button" class="btn btn-outline btn-sm" id="gmaps-open-cloud-btn">Cài đặt Supabase</button>
             <button type="button" class="btn btn-outline btn-sm" id="gmaps-clear-key-btn">Xóa API Key đã lưu</button>
           </div>
         </form>

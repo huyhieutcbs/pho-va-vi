@@ -2360,8 +2360,26 @@ function init() {
     });
   });
 
-  // Sync pill -> Supabase Cloud Config Modal
-  document.getElementById('sync-status-pill').addEventListener('click', openCloudModal);
+  // Hidden Admin shortcut: tap brand logo 5 times within 3s (or open ?admin=1) to open Google Maps / Supabase admin tools
+  let adminTapCount = 0;
+  let adminTapTimer = null;
+  document.querySelector('.brand').addEventListener('click', (e) => {
+    e.preventDefault();
+    adminTapCount++;
+    clearTimeout(adminTapTimer);
+    if (adminTapCount >= 5) {
+      adminTapCount = 0;
+      openGmapsImportModal();
+      showToast('Đã mở công cụ Quản trị (Nhập quán Google Maps & Supabase)');
+      return;
+    }
+    adminTapTimer = setTimeout(() => {
+      adminTapCount = 0;
+    }, 2200);
+    switchTab('explore');
+  });
+
+  // Cloud Config Modal close/actions (accessible from Admin modal)
   document.getElementById('close-cloud-modal').addEventListener('click', closeCloudModal);
   document.getElementById('cloud-modal').addEventListener('click', (e) => {
     if (e.target.id === 'cloud-modal') closeCloudModal();
@@ -2446,11 +2464,6 @@ function init() {
   // Navigation clicks
   document.querySelectorAll('[data-tab]').forEach((btn) => {
     btn.addEventListener('click', () => switchTab(btn.dataset.tab));
-  });
-
-  document.querySelector('.brand').addEventListener('click', (e) => {
-    e.preventDefault();
-    switchTab('explore');
   });
 
   document.querySelectorAll('[data-jump-tab]').forEach((btn) => {
@@ -2679,8 +2692,17 @@ function init() {
     renderPlacesGrid();
   });
 
-  // Google Maps Importer Modal events
-  document.getElementById('open-gmaps-import-btn').addEventListener('click', openGmapsImportModal);
+  // Customer-friendly Radar shortcut: jumps straight to Map & scans nearby OSM spots (zero API key!)
+  document.getElementById('quick-radar-map-btn')?.addEventListener('click', () => {
+    switchTab('map');
+    setTimeout(() => scanNearbyOSM(), 320);
+  });
+
+  // Admin-only Google Maps Importer Modal events
+  document.getElementById('gmaps-open-cloud-btn')?.addEventListener('click', () => {
+    closeGmapsImportModal();
+    openCloudModal();
+  });
   document.getElementById('close-gmaps-import-modal').addEventListener('click', closeGmapsImportModal);
   document.getElementById('gmaps-import-modal').addEventListener('click', (e) => {
     if (e.target.id === 'gmaps-import-modal') closeGmapsImportModal();
@@ -2932,10 +2954,13 @@ function init() {
     }
   });
 
-  // Initial render + Shared backend sync + Shared URL trip check
+  // Initial render + Shared backend sync + Shared URL trip / Admin check
   applyLanguageUI();
   initSharedBackend().finally(() => {
     loadSharedTripFromURL();
+    if (new URLSearchParams(window.location.search).get('admin') === '1') {
+      openGmapsImportModal();
+    }
   });
 }
 
