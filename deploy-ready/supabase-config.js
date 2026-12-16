@@ -86,38 +86,46 @@ export async function testSupabaseConnection(url, anonKey) {
 
 export async function sbListPlaces() {
   const cfg = getActiveSupabaseConfig();
-  const res = await fetch(`${cfg.url}/rest/v1/places?select=*&order=created_at.desc`, {
+  const res = await fetch(`${cfg.url}/rest/v1/places?select=*&order=created_at.desc&limit=1000`, {
     headers: supabaseHeaders(cfg.anonKey),
   });
   if (!res.ok) throw new Error('Supabase list places failed');
   const rows = await res.json();
-  return rows.map((row) => ({
-    id: row.id,
-    isUserContributed: true,
-    isCommunityShared: true,
-    name: row.name,
-    subtitle: row.subtitle,
-    area: row.area,
-    areaLabel: row.area_label,
-    category: row.category,
-    timeSlots: Array.isArray(row.time_slots) ? row.time_slots : ['sang', 'trua'],
-    priceLevel: row.price_level || 1,
-    priceRange: row.price_range,
-    avgCost: row.avg_cost || 50000,
-    rating: 5.0,
-    reviewCount: 1,
-    openHours: row.open_hours,
-    bestTime: row.best_time,
-    address: row.address,
-    coords: [row.lat, row.lng],
-    image: row.image,
-    tags: Array.isArray(row.tags) ? row.tags : ['Cộng đồng đề xuất'],
-    mustTry: Array.isArray(row.must_try) ? row.must_try : [row.name],
-    localTip: row.local_tip || '',
-    description: row.description || row.subtitle,
-    contributor: row.contributor || 'Cộng đồng',
-    reviews: [],
-  }));
+  return rows.map((row) => {
+    const isBulkOsm = String(row.id || '').startsWith('osm-');
+    const isGmap = String(row.id || '').startsWith('gmap-');
+    // Parse Google rating from contributor string like "Google Maps (4.8★)" if present
+    const gMatch = String(row.contributor || '').match(/(\d\.\d)★/);
+    const derivedRating = gMatch ? Number(gMatch[1]) : isBulkOsm ? 4.5 : 4.9;
+    return {
+      id: row.id,
+      isUserContributed: !isBulkOsm,
+      isCommunityShared: true,
+      isBulkCatalog: isBulkOsm || isGmap,
+      name: row.name,
+      subtitle: row.subtitle,
+      area: row.area,
+      areaLabel: row.area_label,
+      category: row.category,
+      timeSlots: Array.isArray(row.time_slots) ? row.time_slots : ['sang', 'trua'],
+      priceLevel: row.price_level || 1,
+      priceRange: row.price_range,
+      avgCost: row.avg_cost || 50000,
+      rating: derivedRating,
+      reviewCount: isBulkOsm ? 12 : 1,
+      openHours: row.open_hours,
+      bestTime: row.best_time,
+      address: row.address,
+      coords: [row.lat, row.lng],
+      image: row.image,
+      tags: Array.isArray(row.tags) ? row.tags : ['Cộng đồng đề xuất'],
+      mustTry: Array.isArray(row.must_try) ? row.must_try : [row.name],
+      localTip: row.local_tip || '',
+      description: row.description || row.subtitle,
+      contributor: row.contributor || 'Cộng đồng',
+      reviews: [],
+    };
+  });
 }
 
 export async function sbCreatePlace(place) {

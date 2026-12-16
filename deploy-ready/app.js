@@ -143,7 +143,19 @@ function getPlaceDistanceKm(place) {
 }
 
 function getAllPlaces() {
-  return [...state.userPlaces, ...PLACES];
+  const personalContributed = state.userPlaces.filter((p) => !p.isBulkCatalog);
+  const bulkCatalog = state.userPlaces.filter((p) => p.isBulkCatalog);
+
+  // Keep user's fresh submissions + 42 featured curated places on top, followed by 400+ OSM/Google catalog (deduplicated)
+  const seen = new Set();
+  const combined = [];
+  for (const p of [...personalContributed, ...PLACES, ...bulkCatalog]) {
+    const key = normalizeText(p.name);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    combined.push(p);
+  }
+  return combined;
 }
 
 function getCategoryMeta(catId) {
@@ -1204,7 +1216,9 @@ function getMapVisiblePlaces() {
 }
 
 function renderMapContent() {
-  const entries = getMapVisiblePlaces();
+  const rawEntries = getMapVisiblePlaces();
+  // Cap simultaneous markers when viewing unfiltered full catalog to keep mobile 60fps smooth
+  const entries = state.mapRouteDay !== null ? rawEntries : rawEntries.slice(0, 120);
   const sidebarList = document.getElementById('map-places-list');
 
   if (entries.length === 0) {
@@ -1334,7 +1348,8 @@ async function scanNearbyOSM() {
   try {
     const endpoints = [
       'https://overpass-api.de/api/interpreter',
-      'https://overpass.kumi.systems/api/interpreter',
+      'https://lz4.overpass-api.de/api/interpreter',
+      'https://z.overpass-api.de/api/interpreter',
     ];
     let data = null;
     for (const ep of endpoints) {
