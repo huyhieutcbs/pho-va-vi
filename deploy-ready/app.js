@@ -478,6 +478,18 @@ function applyTheme(theme) {
     moonIcon.classList.toggle('hidden', state.theme === 'dark');
     sunIcon.classList.toggle('hidden', state.theme !== 'dark');
   }
+  const themeColorMeta = document.querySelector('meta[name="theme-color"]');
+  if (themeColorMeta) {
+    themeColorMeta.setAttribute('content', state.theme === 'dark' ? '#151210' : '#FAF6F0');
+  }
+  // Sync native iOS/Android StatusBar ink contrast (Capacitor: LIGHT = dark text, DARK = white text)
+  const capStatusBar = window.Capacitor?.Plugins?.StatusBar;
+  if (capStatusBar?.setStyle) {
+    capStatusBar.setStyle({ style: state.theme === 'dark' ? 'DARK' : 'LIGHT' }).catch(() => {});
+  }
+  if (capStatusBar?.setBackgroundColor) {
+    capStatusBar.setBackgroundColor({ color: state.theme === 'dark' ? '#151210' : '#FAF6F0' }).catch(() => {});
+  }
   try {
     localStorage.setItem(STORAGE_KEYS.theme, state.theme);
   } catch {}
@@ -2420,8 +2432,11 @@ function init() {
   }
 
   const installBtn = document.getElementById('install-pwa-btn');
+  const isNativeApp = Boolean(window.Capacitor?.isNativePlatform?.());
   const isStandalone =
-    window.matchMedia?.('(display-mode: standalone)').matches || window.navigator.standalone === true;
+    isNativeApp ||
+    window.matchMedia?.('(display-mode: standalone)').matches ||
+    window.navigator.standalone === true;
   if (isStandalone && installBtn) {
     installBtn.classList.add('hidden');
   }
