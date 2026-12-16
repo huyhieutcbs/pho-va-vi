@@ -1,3 +1,5 @@
+import { EXTRA_PLACES } from './data-extra.js';
+
 export const CATEGORIES = [
   { id: 'all', label: 'Tất cả', color: '#B4432C' },
   { id: 'dac-san', label: 'Đặc sản & Quán ngon', color: '#C84B31' },
@@ -21,7 +23,7 @@ export const TIME_SLOTS = [
   { id: 'toi', label: 'Bữa tối / Đi đêm' },
 ];
 
-export const PLACES = [
+export const CORE_PLACES = [
   {
     id: 'mi-quang-ba-mua',
     name: 'Mì Quảng Bà Mua',
@@ -599,6 +601,8 @@ export const PLACES = [
     ],
   },
 ];
+
+export const PLACES = [...CORE_PLACES, ...EXTRA_PLACES];
 
 export const TRIP_TEMPLATES = {
   classic2d: {

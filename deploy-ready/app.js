@@ -29,7 +29,10 @@ const STORAGE_KEYS = {
   userPlaces: 'phovavi_user_places_v1',
   theme: 'phovavi_theme_v1',
   lang: 'phovavi_lang_v1',
+  gmapsKey: 'phovavi_gmaps_key_v1',
 };
+
+const PAGE_SIZE = 12;
 
 const DEFAULT_CATEGORY_IMAGES = {
   'dac-san': 'images/mi-quang.jpg',
@@ -46,6 +49,10 @@ const state = {
   area: 'all',
   category: 'all',
   timeSlot: 'all',
+  minRating: 0,
+  nearMe: false,
+  userLocation: null,
+  visibleCount: PAGE_SIZE,
   sort: 'featured',
   mapArea: 'all',
   mapCategory: 'all',
@@ -65,7 +72,9 @@ const state = {
 let leafletMap = null;
 let markerLayer = null;
 let routeLayer = null;
+let osmLayer = null;
 let markerMap = new Map();
+let lastGmapsResults = [];
 
 let pickerMap = null;
 let pickerMarker = null;
@@ -115,6 +124,22 @@ function formatDateVN(isoDate) {
   const parts = isoDate.split('-');
   if (parts.length === 3) return `${parts[2]}/${parts[1]}/${parts[0]}`;
   return isoDate;
+}
+
+function calcDistanceKm(lat1, lng1, lat2, lng2) {
+  const toRad = (deg) => (deg * Math.PI) / 180;
+  const R = 6371;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function getPlaceDistanceKm(place) {
+  if (!state.userLocation || !place?.coords) return null;
+  return calcDistanceKm(state.userLocation.lat, state.userLocation.lng, place.coords[0], place.coords[1]);
 }
 
 function getAllPlaces() {
@@ -564,6 +589,7 @@ function renderExploreFilters() {
   areaWrap.querySelectorAll('.area-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
       state.area = btn.dataset.area;
+      state.visibleCount = PAGE_SIZE;
       renderExploreFilters();
       renderPlacesGrid();
     });
@@ -572,6 +598,7 @@ function renderExploreFilters() {
   catWrap.querySelectorAll('.cat-pill').forEach((btn) => {
     btn.addEventListener('click', () => {
       state.category = btn.dataset.cat;
+      state.visibleCount = PAGE_SIZE;
       renderExploreFilters();
       renderPlacesGrid();
     });
@@ -580,10 +607,14 @@ function renderExploreFilters() {
   timeWrap.querySelectorAll('.time-pill').forEach((btn) => {
     btn.addEventListener('click', () => {
       state.timeSlot = btn.dataset.slot;
+      state.visibleCount = PAGE_SIZE;
       renderExploreFilters();
       renderPlacesGrid();
     });
   });
+
+  document.getElementById('high-rated-btn')?.classList.toggle('active', state.minRating >= 4.7);
+  document.getElementById('near-me-btn')?.classList.toggle('active', state.nearMe);
 }
 
 function getFilteredPlaces() {
@@ -592,6 +623,7 @@ function getFilteredPlaces() {
     if (state.area !== 'all' && p.area !== state.area) return false;
     if (state.category !== 'all' && p.category !== state.category) return false;
     if (state.timeSlot !== 'all' && !(p.timeSlots || []).includes(state.timeSlot)) return false;
+    if (state.minRating > 0 && getPlaceStats(p).rating < state.minRating) return false;
     if (query) {
       const haystack = normalizeText(
         [p.name, p.subtitle, p.areaLabel, p.address, p.description, ...(p.tags || []), ...(p.mustTry || [])].join(' ')
@@ -601,7 +633,9 @@ function getFilteredPlaces() {
     return true;
   });
 
-  if (state.sort === 'rating') {
+  if (state.nearMe && state.userLocation) {
+    list = [...list].sort((a, b) => (getPlaceDistanceKm(a) ?? 9999) - (getPlaceDistanceKm(b) ?? 9999));
+  } else if (state.sort === 'rating') {
     list = [...list].sort((a, b) => getPlaceStats(b).rating - getPlaceStats(a).rating);
   } else if (state.sort === 'price-asc') {
     list = [...list].sort((a, b) => a.avgCost - b.avgCost);
@@ -617,6 +651,7 @@ function buildPlaceCardHTML(rawPlace) {
   const stats = getPlaceStats(place);
   const isFav = state.favorites.includes(place.id);
   const fallbackImg = DEFAULT_CATEGORY_IMAGES[place.category] || 'images/hero-hoian.jpg';
+  const distKm = getPlaceDistanceKm(place);
 
   return `
     <article class="place-card" data-place-id="${place.id}">
@@ -641,6 +676,7 @@ function buildPlaceCardHTML(rawPlace) {
           </button>
         </div>
         <span class="card-area-tag">${escapeHTML(place.areaLabel)}</span>
+        ${distKm !== null ? `<span class="distance-badge">${distKm < 1 ? `${Math.round(distKm * 1000)} m` : `${distKm.toFixed(1)} km`}</span>` : ''}
       </div>
 
       <div class="card-body">
@@ -697,13 +733,21 @@ function renderPlacesGrid() {
   const grid = document.getElementById('places-grid');
   const resultsCount = document.getElementById('results-count');
   const resetBtn = document.getElementById('reset-filters-btn');
+  const paginationBar = document.getElementById('places-pagination');
+  const loadMoreBtn = document.getElementById('load-more-btn');
 
   const isFiltered =
-    state.search.trim() !== '' || state.area !== 'all' || state.category !== 'all' || state.timeSlot !== 'all';
+    state.search.trim() !== '' ||
+    state.area !== 'all' ||
+    state.category !== 'all' ||
+    state.timeSlot !== 'all' ||
+    state.minRating > 0 ||
+    state.nearMe;
   resetBtn.classList.toggle('hidden', !isFiltered);
   resultsCount.innerHTML = t('showingCount', list.length, getAllPlaces().length);
 
   if (list.length === 0) {
+    paginationBar?.classList.add('hidden');
     grid.innerHTML = `
       <div class="empty-state" style="grid-column: 1 / -1;">
         <h3>Không tìm thấy địa điểm phù hợp</h3>
@@ -719,8 +763,22 @@ function renderPlacesGrid() {
     return;
   }
 
-  grid.innerHTML = list.map(buildPlaceCardHTML).join('');
+  const visibleSlice = list.slice(0, state.visibleCount);
+  grid.innerHTML = visibleSlice.map(buildPlaceCardHTML).join('');
   attachCardInteractions(grid);
+
+  const remaining = list.length - visibleSlice.length;
+  if (paginationBar && loadMoreBtn) {
+    if (remaining > 0) {
+      paginationBar.classList.remove('hidden');
+      loadMoreBtn.textContent =
+        state.lang === 'en'
+          ? `Load more (${remaining} left)`
+          : `Xem thêm ${Math.min(PAGE_SIZE, remaining)} địa điểm (còn ${remaining})`;
+    } else {
+      paginationBar.classList.add('hidden');
+    }
+  }
 }
 
 function resetExploreFilters() {
@@ -728,6 +786,9 @@ function resetExploreFilters() {
   state.area = 'all';
   state.category = 'all';
   state.timeSlot = 'all';
+  state.minRating = 0;
+  state.nearMe = false;
+  state.visibleCount = PAGE_SIZE;
   state.sort = 'featured';
   document.getElementById('search-input').value = '';
   document.getElementById('search-clear').classList.add('hidden');
@@ -1087,6 +1148,7 @@ function initMapIfNeeded() {
 
   markerLayer = window.L.layerGroup().addTo(leafletMap);
   routeLayer = window.L.layerGroup().addTo(leafletMap);
+  osmLayer = window.L.layerGroup().addTo(leafletMap);
 
   const catSelect = document.getElementById('map-category-select');
   catSelect.innerHTML = CATEGORIES.map((c) => `<option value="${c.id}">${c.label}</option>`).join('');
@@ -1253,6 +1315,307 @@ function focusPlaceOnMap(placeId) {
     leafletMap.flyTo(place.coords, 14, { duration: 0.7 });
     marker.openPopup();
   }
+}
+
+/* ==================== OPENSTREETMAP OVERPASS NEARBY SCANNER (FREE) ==================== */
+async function scanNearbyOSM() {
+  if (!leafletMap || !osmLayer) return;
+  const btn = document.getElementById('map-scan-osm-btn');
+  const center = leafletMap.getCenter();
+  const lat = center.lat;
+  const lng = center.lng;
+
+  btn.disabled = true;
+  const prevLabel = btn.textContent;
+  btn.textContent = state.lang === 'en' ? 'Scanning OSM...' : 'Đang quét quanh đây...';
+
+  const query = `[out:json][timeout:15];(node["amenity"~"restaurant|cafe|fast_food"]["name"](around:1600,${lat},${lng});node["tourism"~"attraction|viewpoint|museum"]["name"](around:1600,${lat},${lng}););out body 35;`;
+
+  try {
+    const endpoints = [
+      'https://overpass-api.de/api/interpreter',
+      'https://overpass.kumi.systems/api/interpreter',
+    ];
+    let data = null;
+    for (const ep of endpoints) {
+      try {
+        const res = await fetch(ep, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+          body: 'data=' + encodeURIComponent(query),
+        });
+        if (res.ok) {
+          data = await res.json();
+          break;
+        }
+      } catch {}
+    }
+    if (!data) throw new Error('All Overpass mirrors busy');
+    const nodes = (data.elements || []).filter((el) => el.tags?.name && el.lat && el.lon);
+
+    osmLayer.clearLayers();
+    if (nodes.length === 0) {
+      showToast(
+        state.lang === 'en'
+          ? 'No extra OSM spots found in this 1.6 km radius — pan closer to Da Nang or Hoi An center.'
+          : 'Không tìm thấy thêm quán OSM trong bán kính 1,6 km — hãy kéo bản đồ gần trung tâm Đà Nẵng hoặc Hội An rồi thử lại.'
+      );
+      return;
+    }
+
+    const existingNames = new Set(getAllPlaces().map((p) => normalizeText(p.name)));
+    let addedPins = 0;
+
+    nodes.forEach((el) => {
+      const name = el.tags.name.trim();
+      if (existingNames.has(normalizeText(name))) return;
+      addedPins++;
+      const amenity = el.tags.amenity || el.tags.tourism || 'restaurant';
+      const cat =
+        amenity === 'cafe'
+          ? 'cafe'
+          : amenity === 'attraction' || amenity === 'viewpoint' || amenity === 'museum'
+          ? 'tham-quan'
+          : 'dac-san';
+      const address =
+        [el.tags['addr:housenumber'], el.tags['addr:street'], el.tags['addr:district']].filter(Boolean).join(' ') ||
+        (el.lat < 15.94 ? 'TP. Hội An' : 'TP. Đà Nẵng');
+      const gmaps = `https://www.google.com/maps/dir/?api=1&destination=${el.lat},${el.lon}`;
+
+      const icon = window.L.divIcon({
+        className: 'custom-pin-wrapper',
+        html: `<div class="custom-pin" style="background:#6D28D9"><span>+</span></div>`,
+        iconSize: [30, 30],
+        iconAnchor: [15, 30],
+        popupAnchor: [0, -28],
+      });
+
+      const marker = window.L.marker([el.lat, el.lon], { icon });
+      marker.bindPopup(
+        `
+        <div class="map-popup">
+          <h4>${escapeHTML(name)}</h4>
+          <p><strong>OpenStreetMap</strong> · ${escapeHTML(amenity)}<br/>${escapeHTML(address)}</p>
+          <div class="map-popup-actions">
+            <button class="btn btn-primary btn-sm" data-save-osm="${el.id}">+ Lưu vào Phố &amp; Vị</button>
+            <a class="btn btn-teal btn-sm" href="${gmaps}" target="_blank" rel="noopener noreferrer">Chỉ đường</a>
+          </div>
+        </div>
+        `,
+        { maxWidth: 260 }
+      );
+
+      marker.on('popupopen', (ev) => {
+        const node = ev.popup.getElement();
+        node?.querySelector(`[data-save-osm="${el.id}"]`)?.addEventListener('click', async () => {
+          const area = el.lat < 15.94 ? 'hoian' : 'danang';
+          const draft = {
+            id: `osm-${el.id}`,
+            isUserContributed: true,
+            isCommunityShared: state.backendMode !== 'local',
+            name,
+            subtitle: `Địa điểm thực tế khám phá từ bản đồ OpenStreetMap (${amenity})`,
+            area,
+            areaLabel: area === 'hoian' ? 'TP. Hội An' : 'TP. Đà Nẵng',
+            category: cat,
+            timeSlots: ['sang', 'trua', 'chieu', 'toi'],
+            priceLevel: 1,
+            priceRange: '40.000đ – 100.000đ',
+            avgCost: 65000,
+            rating: 4.6,
+            reviewCount: 1,
+            openHours: el.tags.opening_hours || '07:00 – 21:00',
+            bestTime: 'Cả ngày',
+            address,
+            coords: [el.lat, el.lon],
+            image: DEFAULT_CATEGORY_IMAGES[cat] || 'images/mi-quang.jpg',
+            tags: ['OpenStreetMap', area === 'hoian' ? 'Hội An' : 'Đà Nẵng'],
+            mustTry: [name],
+            localTip: 'Được lưu từ tính năng Quét quán quanh đây trên bản đồ Phố & Vị.',
+            description: `${name} (${address}) — tìm thấy trực tiếp trên bản đồ OpenStreetMap.`,
+            contributor: 'OpenStreetMap Radar',
+            reviews: [],
+          };
+          let saved = draft;
+          try {
+            saved = await persistNewPlace(draft);
+          } catch {}
+          state.userPlaces.unshift(saved);
+          saveJSON(STORAGE_KEYS.userPlaces, state.userPlaces);
+          refreshAllViews();
+          showToast(`Đã lưu "${name}" vào cẩm nang Phố & Vị!`);
+        });
+      });
+
+      marker.addTo(osmLayer);
+    });
+
+    showToast(
+      state.lang === 'en'
+        ? `Found ${addedPins} real nearby spots from OpenStreetMap (purple pins)! Tap any pin to save.`
+        : `Quét được ${addedPins} quán & điểm thực tế quanh đây (ghim tím)! Chạm vào ghim để lưu vào Phố & Vị.`
+    );
+  } catch {
+    showToast('Máy chủ OpenStreetMap Overpass đang bận — vui lòng thử lại sau vài giây.');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = prevLabel;
+  }
+}
+
+/* ==================== GOOGLE MAPS PLACES API (NEW) IMPORTER ==================== */
+function openGmapsImportModal() {
+  const savedKey = localStorage.getItem(STORAGE_KEYS.gmapsKey) || '';
+  document.getElementById('gmaps-api-key').value = savedKey;
+  document.getElementById('gmaps-import-modal').classList.remove('hidden');
+  document.body.style.overflow = 'hidden';
+}
+
+function closeGmapsImportModal() {
+  document.getElementById('gmaps-import-modal').classList.add('hidden');
+  document.body.style.overflow = '';
+}
+
+async function runGooglePlacesSearch(apiKey, query, minRating, minReviews) {
+  const fetchBtn = document.getElementById('gmaps-fetch-btn');
+  fetchBtn.disabled = true;
+  fetchBtn.textContent = 'Đang tìm trên Google Maps...';
+
+  try {
+    localStorage.setItem(STORAGE_KEYS.gmapsKey, apiKey);
+    const res = await fetch('https://places.googleapis.com/v1/places:searchText', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Goog-Api-Key': apiKey,
+        'X-Goog-FieldMask':
+          'places.id,places.displayName,places.formattedAddress,places.location,places.rating,places.userRatingCount,places.types,places.regularOpeningHours',
+      },
+      body: JSON.stringify({
+        textQuery: query,
+        languageCode: state.lang === 'en' ? 'en' : 'vi',
+        maxResultCount: 20,
+      }),
+    });
+
+    if (!res.ok) {
+      const errText = await res.text().catch(() => '');
+      throw new Error(`HTTP ${res.status} ${errText.slice(0, 120)}`);
+    }
+
+    const data = await res.json();
+    const existingNames = new Set(getAllPlaces().map((p) => normalizeText(p.name)));
+    const filtered = (data.places || [])
+      .filter((p) => (p.rating || 0) >= minRating && (p.userRatingCount || 0) >= minReviews)
+      .filter((p) => !existingNames.has(normalizeText(p.displayName?.text || '')))
+      .sort((a, b) => (b.rating || 0) - (a.rating || 0));
+
+    lastGmapsResults = filtered;
+    const wrap = document.getElementById('gmaps-results-wrap');
+    const summary = document.getElementById('gmaps-results-summary');
+    const listEl = document.getElementById('gmaps-results-list');
+
+    wrap.classList.remove('hidden');
+    summary.textContent = `Tìm thấy ${filtered.length} quán mới đạt ≥ ${minRating}★ & ≥ ${minReviews} đánh giá`;
+
+    if (filtered.length === 0) {
+      listEl.innerHTML = `<p style="font-size:0.86rem; color:var(--ink-muted);">Không có kết quả mới nào đạt ngưỡng lọc này (hoặc các quán đều đã có sẵn trong app). Thử hạ ngưỡng đánh giá hoặc đổi từ khóa nhé.</p>`;
+      return;
+    }
+
+    listEl.innerHTML = filtered
+      .map(
+        (p, idx) => `
+        <label class="gmaps-result-row">
+          <input type="checkbox" name="gmaps-pick" value="${idx}" checked />
+          <div>
+            <h4>${escapeHTML(p.displayName?.text || 'Địa điểm')} <span class="rating-chip">★ ${p.rating} (${(p.userRatingCount || 0).toLocaleString('vi-VN')})</span></h4>
+            <div class="gmaps-result-meta">${escapeHTML(p.formattedAddress || '')}</div>
+          </div>
+        </label>
+      `
+      )
+      .join('');
+  } catch (err) {
+    showToast(`Lỗi Google Places API (${err.message}). Kiểm tra lại API Key & đã bật Places API (New) chưa nhé.`);
+  } finally {
+    fetchBtn.disabled = false;
+    fetchBtn.textContent = 'Tìm quán đánh giá cao trên Google Maps';
+  }
+}
+
+async function saveSelectedGmapsPlaces() {
+  const checked = [...document.querySelectorAll('input[name="gmaps-pick"]:checked')].map((el) => Number(el.value));
+  if (checked.length === 0) {
+    showToast('Hãy tích chọn ít nhất 1 quán để lưu.');
+    return;
+  }
+
+  const saveBtn = document.getElementById('gmaps-save-selected-btn');
+  saveBtn.disabled = true;
+  let savedCount = 0;
+
+  for (const idx of checked) {
+    const p = lastGmapsResults[idx];
+    if (!p) continue;
+    const name = p.displayName?.text?.trim() || 'Địa điểm';
+    const address = p.formattedAddress || 'Đà Nẵng – Hội An';
+    const lat = Number(p.location?.latitude) || 16.0645;
+    const lng = Number(p.location?.longitude) || 108.221;
+    const types = p.types || [];
+    const area = normalizeText(address).includes('hoi an') || lat < 15.94 ? 'hoian' : 'danang';
+    const category = types.includes('cafe')
+      ? 'cafe'
+      : types.includes('seafood_restaurant')
+      ? 'hai-san'
+      : types.includes('tourist_attraction') || types.includes('museum')
+      ? 'tham-quan'
+      : 'dac-san';
+    const rating = Number(p.rating) || 4.6;
+    const reviewCount = Number(p.userRatingCount) || 100;
+    const hours = p.regularOpeningHours?.weekdayDescriptions?.[0] || '07:00 – 21:00';
+
+    const draft = {
+      id: `gmap-${String(p.id || Date.now()).slice(0, 18)}`,
+      isUserContributed: true,
+      isCommunityShared: state.backendMode !== 'local',
+      name,
+      subtitle: `Đạt ${rating}★ (${reviewCount.toLocaleString('vi-VN')} đánh giá trên Google Maps)`,
+      area,
+      areaLabel: area === 'hoian' ? 'TP. Hội An' : 'TP. Đà Nẵng',
+      category,
+      timeSlots: ['sang', 'trua', 'chieu', 'toi'],
+      priceLevel: 2,
+      priceRange: '50.000đ – 150.000đ',
+      avgCost: 80000,
+      rating,
+      reviewCount,
+      openHours: hours,
+      bestTime: 'Cả ngày',
+      address,
+      coords: [lat, lng],
+      image: DEFAULT_CATEGORY_IMAGES[category] || 'images/mi-quang.jpg',
+      tags: ['Google Maps Top', `${rating}★ (${reviewCount})`],
+      mustTry: [name],
+      localTip: `Địa điểm nổi bật nhập từ Google Maps (${rating}★ · ${reviewCount.toLocaleString('vi-VN')} lượt đánh giá).`,
+      description: `${name} tại ${address} — đạt ${rating}★ từ ${reviewCount.toLocaleString('vi-VN')} lượt đánh giá trên Google Maps.`,
+      contributor: 'Google Maps Import',
+      reviews: [],
+    };
+
+    let saved = draft;
+    try {
+      saved = await persistNewPlace(draft);
+    } catch {}
+    state.userPlaces.unshift(saved);
+    savedCount++;
+  }
+
+  saveJSON(STORAGE_KEYS.userPlaces, state.userPlaces);
+  saveBtn.disabled = false;
+  closeGmapsImportModal();
+  refreshAllViews();
+  showToast(`Đã lưu thành công ${savedCount} quán đánh giá cao từ Google Maps vào Phố & Vị!`);
 }
 
 /* ==================== TRIP PLANNER & EXPORT ==================== */
@@ -2237,11 +2600,13 @@ function init() {
   const searchClear = document.getElementById('search-clear');
   searchInput.addEventListener('input', () => {
     state.search = searchInput.value;
+    state.visibleCount = PAGE_SIZE;
     searchClear.classList.toggle('hidden', state.search.length === 0);
     renderPlacesGrid();
   });
   searchClear.addEventListener('click', () => {
     state.search = '';
+    state.visibleCount = PAGE_SIZE;
     searchInput.value = '';
     searchClear.classList.add('hidden');
     renderPlacesGrid();
@@ -2250,12 +2615,96 @@ function init() {
 
   document.getElementById('sort-select').addEventListener('change', (e) => {
     state.sort = e.target.value;
+    state.nearMe = false;
+    renderExploreFilters();
     renderPlacesGrid();
   });
 
+  // Quick filters: >= 4.7★, Near Me, Pagination, Google Maps Import
+  document.getElementById('high-rated-btn').addEventListener('click', () => {
+    state.minRating = state.minRating >= 4.7 ? 0 : 4.7;
+    state.visibleCount = PAGE_SIZE;
+    renderExploreFilters();
+    renderPlacesGrid();
+  });
+
+  document.getElementById('near-me-btn').addEventListener('click', async () => {
+    if (state.nearMe) {
+      state.nearMe = false;
+      renderExploreFilters();
+      renderPlacesGrid();
+      return;
+    }
+
+    const activateWithCoords = (lat, lng, fallbackNote = false) => {
+      state.userLocation = { lat, lng };
+      state.nearMe = true;
+      state.visibleCount = PAGE_SIZE;
+      renderExploreFilters();
+      renderPlacesGrid();
+      showToast(
+        fallbackNote
+          ? 'Đang sắp xếp theo khoảng cách từ trung tâm Cầu Rồng Đà Nẵng (bật GPS để tính chính xác vị trí của bạn).'
+          : 'Đã sắp xếp các địa điểm gần vị trí hiện tại của bạn nhất!'
+      );
+    };
+
+    const capGeo = window.Capacitor?.Plugins?.Geolocation;
+    if (capGeo?.getCurrentPosition) {
+      try {
+        const pos = await capGeo.getCurrentPosition({ enableHighAccuracy: true });
+        activateWithCoords(pos.coords.latitude, pos.coords.longitude);
+        return;
+      } catch {}
+    }
+
+    if (navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => activateWithCoords(pos.coords.latitude, pos.coords.longitude),
+        () => activateWithCoords(16.0611, 108.2275, true),
+        { timeout: 6000 }
+      );
+    } else {
+      activateWithCoords(16.0611, 108.2275, true);
+    }
+  });
+
+  document.getElementById('load-more-btn').addEventListener('click', () => {
+    state.visibleCount += PAGE_SIZE;
+    renderPlacesGrid();
+  });
+
+  document.getElementById('show-all-btn').addEventListener('click', () => {
+    state.visibleCount = getAllPlaces().length;
+    renderPlacesGrid();
+  });
+
+  // Google Maps Importer Modal events
+  document.getElementById('open-gmaps-import-btn').addEventListener('click', openGmapsImportModal);
+  document.getElementById('close-gmaps-import-modal').addEventListener('click', closeGmapsImportModal);
+  document.getElementById('gmaps-import-modal').addEventListener('click', (e) => {
+    if (e.target.id === 'gmaps-import-modal') closeGmapsImportModal();
+  });
+  document.getElementById('gmaps-search-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const apiKey = document.getElementById('gmaps-api-key').value.trim();
+    const query = document.getElementById('gmaps-query').value.trim();
+    const minRating = Number(document.getElementById('gmaps-min-rating').value) || 4.5;
+    const minReviews = Number(document.getElementById('gmaps-min-reviews').value) || 200;
+    if (!apiKey || !query) return;
+    runGooglePlacesSearch(apiKey, query, minRating, minReviews);
+  });
+  document.getElementById('gmaps-clear-key-btn').addEventListener('click', () => {
+    localStorage.removeItem(STORAGE_KEYS.gmapsKey);
+    document.getElementById('gmaps-api-key').value = '';
+    showToast('Đã xóa Google Maps API Key khỏi trình duyệt');
+  });
+  document.getElementById('gmaps-save-selected-btn').addEventListener('click', saveSelectedGmapsPlaces);
+
   document.getElementById('reset-filters-btn').addEventListener('click', resetExploreFilters);
 
-  // Map filters
+  // Map filters & OSM scanner
+  document.getElementById('map-scan-osm-btn').addEventListener('click', scanNearbyOSM);
   document.getElementById('map-area-select').addEventListener('change', (e) => {
     state.mapArea = e.target.value;
     state.mapRouteDay = null;
@@ -2421,6 +2870,7 @@ function init() {
       closeAddTripModal();
       closeContributeModal();
       closeCloudModal();
+      closeGmapsImportModal();
     }
   });
 

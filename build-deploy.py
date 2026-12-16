@@ -15,6 +15,7 @@ FILES_TO_COPY = [
     "styles.css",
     "app.js",
     "data.js",
+    "data-extra.js",
     "i18n.js",
     "supabase-config.js",
     "manifest.json",

@@ -144,12 +144,18 @@
               <span class="filter-row-label">Khung giờ:</span>
               <div class="time-pills" id="time-filter" role="group" aria-label="Lọc theo khung giờ"></div>
             </div>
+            <div class="quick-filter-bar">
+              <span class="filter-row-label">Lọc nhanh:</span>
+              <button type="button" class="quick-pill" id="high-rated-btn">★ Đánh giá ≥ 4.7</button>
+              <button type="button" class="quick-pill" id="near-me-btn">📍 Gần tôi nhất</button>
+              <button type="button" class="quick-pill accent-pill" id="open-gmaps-import-btn">🗺️ Nhập quán từ Google Maps</button>
+            </div>
           </div>
         </div>
 
         <div class="results-meta">
           <div class="results-meta-left">
-            <p id="results-count">Đang hiển thị <strong>16</strong> địa điểm</p>
+            <p id="results-count">Đang hiển thị <strong>42</strong> địa điểm</p>
             <button type="button" class="sync-pill" id="sync-status-pill" title="Nhấn để cấu hình kết nối đám mây Supabase">
               <span class="sync-dot"></span>
               <span id="sync-status-text">Đang kết nối...</span>
@@ -163,6 +169,10 @@
 
         <!-- Cards Grid -->
         <div class="places-grid" id="places-grid"></div>
+        <div class="pagination-bar hidden" id="places-pagination">
+          <button type="button" class="btn btn-primary" id="load-more-btn">Xem thêm địa điểm</button>
+          <button type="button" class="btn btn-outline" id="show-all-btn">Hiện tất cả</button>
+        </div>
       </div>
     </section>
 
@@ -176,6 +186,9 @@
           </div>
           <div class="map-controls-bar">
             <div class="map-mode-group" id="map-route-selector"></div>
+            <button class="btn btn-primary btn-sm" id="map-scan-osm-btn" title="Quét miễn phí quán ăn & cà phê thực tế quanh tâm bản đồ hiện tại từ OpenStreetMap">
+              🔍 Quét quán quanh đây (OSM)
+            </button>
             <button class="btn btn-outline btn-sm" id="map-fit-all">Thu phóng toàn vùng</button>
           </div>
         </div>
@@ -628,6 +641,61 @@
             <button type="button" class="btn btn-ghost btn-sm" id="cloud-disconnect-btn">Ngắt kết nối (dùng SQLite / cục bộ)</button>
           </div>
         </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== GOOGLE MAPS (PLACES API) IMPORTER MODAL ==================== -->
+  <div class="modal-backdrop hidden no-print" id="gmaps-import-modal" role="dialog" aria-modal="true" aria-labelledby="gmaps-import-title">
+    <div class="modal-dialog modal-lg">
+      <button class="modal-close" id="close-gmaps-import-modal" aria-label="Đóng">&times;</button>
+      <div class="modal-pad">
+        <div class="section-eyebrow">Google Places API (New) · Lưu trực tiếp vào Supabase</div>
+        <h3 id="gmaps-import-title">Nhập hàng loạt quán đánh giá cao từ Google Maps</h3>
+        <p class="form-hint">
+          Tìm quán ăn, cà phê &amp; điểm đến có lượt đánh giá cao trực tiếp từ Google Maps rồi lưu vào kho <strong>Supabase</strong> để tất cả người dùng xem miễn phí (API Key chỉ lưu cục bộ trên trình duyệt của bạn, không đẩy lên code công khai).
+        </p>
+
+        <form id="gmaps-search-form" class="gmaps-search-box">
+          <div class="form-group">
+            <label for="gmaps-api-key">Google Maps Places API Key *</label>
+            <input type="text" id="gmaps-api-key" placeholder="AIzaSy... (bật Places API (New) trên Google Cloud Console)" required />
+          </div>
+          <div class="form-row-3">
+            <div class="form-group">
+              <label for="gmaps-query">Từ khóa tìm kiếm *</label>
+              <input type="text" id="gmaps-query" value="quán ăn ngon đặc sản Đà Nẵng" required />
+            </div>
+            <div class="form-group">
+              <label for="gmaps-min-rating">Điểm sao tối thiểu</label>
+              <select id="gmaps-min-rating" class="select-input full-width">
+                <option value="4.3">≥ 4.3 ★</option>
+                <option value="4.5" selected>≥ 4.5 ★</option>
+                <option value="4.7">≥ 4.7 ★</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="gmaps-min-reviews">Số đánh giá tối thiểu</label>
+              <select id="gmaps-min-reviews" class="select-input full-width">
+                <option value="50">≥ 50 đánh giá</option>
+                <option value="200" selected>≥ 200 đánh giá</option>
+                <option value="500">≥ 500 đánh giá</option>
+              </select>
+            </div>
+          </div>
+          <div class="gmaps-search-actions">
+            <button type="submit" class="btn btn-primary btn-sm" id="gmaps-fetch-btn">Tìm quán đánh giá cao trên Google Maps</button>
+            <button type="button" class="btn btn-outline btn-sm" id="gmaps-clear-key-btn">Xóa API Key đã lưu</button>
+          </div>
+        </form>
+
+        <div id="gmaps-results-wrap" class="gmaps-results-wrap hidden">
+          <div class="gmaps-results-head">
+            <strong id="gmaps-results-summary">Tìm thấy 0 địa điểm</strong>
+            <button type="button" class="btn btn-teal btn-sm" id="gmaps-save-selected-btn">Lưu các quán đã chọn vào Phố &amp; Vị</button>
+          </div>
+          <div id="gmaps-results-list" class="gmaps-results-list"></div>
+        </div>
       </div>
     </div>
   </div>

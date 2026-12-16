@@ -1,4 +1,4 @@
-const CACHE_NAME = 'phovavi-pwa-v7';
+const CACHE_NAME = 'phovavi-pwa-v8';
 
 const APP_SHELL = [
   './',
@@ -6,6 +6,7 @@ const APP_SHELL = [
   './styles.css',
   './app.js',
   './data.js',
+  './data-extra.js',
   './i18n.js',
   './supabase-config.js',
   './manifest.json',

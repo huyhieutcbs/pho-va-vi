@@ -611,13 +611,122 @@ a {
   gap: 8px;
 }
 
-.time-slot-bar {
+.time-slot-bar,
+.quick-filter-bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   padding-top: 12px;
   border-top: 1px dashed var(--border);
+}
+
+.quick-pill {
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--ink);
+  padding: 6px 13px;
+  border-radius: 999px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  transition: all 0.18s;
+}
+
+.quick-pill:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.quick-pill.active {
+  background: var(--amber);
+  border-color: var(--amber);
+  color: #1B1512;
+}
+
+.quick-pill.accent-pill {
+  border-color: rgba(20, 110, 100, 0.35);
+  background: var(--teal-soft);
+  color: var(--teal);
+}
+
+.distance-badge {
+  position: absolute;
+  bottom: 12px;
+  right: 12px;
+  background: rgba(20, 110, 100, 0.92);
+  color: #fff;
+  padding: 4px 9px;
+  border-radius: 8px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  backdrop-filter: blur(6px);
+}
+
+.pagination-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  margin-top: 28px;
+}
+
+.gmaps-search-box {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 16px;
+  margin-bottom: 16px;
+}
+
+.form-row-3 {
+  display: grid;
+  grid-template-columns: 1.8fr 1fr 1fr;
+  gap: 10px;
+}
+
+.gmaps-search-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.gmaps-results-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.gmaps-results-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 360px;
+  overflow-y: auto;
+}
+
+.gmaps-result-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  cursor: pointer;
+}
+
+.gmaps-result-row h4 {
+  margin: 0 0 3px;
+  font-size: 0.94rem;
+}
+
+.gmaps-result-meta {
+  font-size: 0.78rem;
+  color: var(--ink-muted);
 }
 
 .filter-row-label {
@@ -2180,7 +2289,8 @@ body.dark-theme .leaflet-popup-tip {
     height: 140px;
   }
   .detail-info-grid,
-  .form-row-2 {
+  .form-row-2,
+  .form-row-3 {
     grid-template-columns: 1fr;
   }
   .day-title-input {
