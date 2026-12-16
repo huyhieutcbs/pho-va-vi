@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#B84228"/>
+      <stop offset="55%" stop-color="#C96428"/>
+      <stop offset="100%" stop-color="#D9912B"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="48%" r="42%">
+      <stop offset="0%" stop-color="#FFF4D6" stop-opacity="0.32"/>
+      <stop offset="100%" stop-color="#FFF4D6" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <circle cx="256" cy="250" r="200" fill="url(#glow)"/>
+  <!-- Traditional Hoi An Lantern Emblem -->
+  <g fill="none" stroke="#FFF9EE" stroke-linecap="round" stroke-linejoin="round">
+    <line x1="256" y1="84" x2="256" y2="122" stroke-width="14"/>
+    <rect x="210" y="118" width="92" height="22" rx="11" fill="#FFF9EE" stroke="none"/>
+    <path d="M256 140 C178 168 144 214 144 260 C144 306 178 352 256 380 C334 352 368 306 368 260 C368 214 334 168 256 140 Z" stroke-width="18" fill="rgba(255,249,238,0.12)"/>
+    <path d="M256 140 C212 174 196 218 196 260 C196 302 212 346 256 380" stroke-width="13"/>
+    <path d="M256 140 C300 174 316 218 316 260 C316 302 300 346 256 380" stroke-width="13"/>
+    <line x1="256" y1="140" x2="256" y2="380" stroke-width="13"/>
+    <line x1="154" y1="260" x2="358" y2="260" stroke-width="10" stroke-dasharray="12 12" opacity="0.75"/>
+    <rect x="216" y="376" width="80" height="20" rx="10" fill="#FFF9EE" stroke="none"/>
+    <line x1="256" y1="396" x2="256" y2="436" stroke-width="13"/>
+    <circle cx="256" cy="442" r="9" fill="#FFF9EE" stroke="none"/>
+  </g>
+</svg>

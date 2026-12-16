@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Phố &amp; Vị — Cẩm Nang Du Lịch &amp; Ẩm Thực Đà Nẵng · Hội An</title>
+  <meta name="description" content="Cẩm nang du lịch, review quán ngon, bản đồ tương tác và trợ lý lập lịch trình Đà Nẵng – Hội An." />
+  <meta name="theme-color" content="#B84228" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Phố &amp; Vị" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="icons/icon.svg" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Playfair+Display:ital,wght@0,600;0,700;1,600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Top Navigation -->
+  <header class="topbar no-print">
+    <div class="container topbar-inner">
+      <a href="#explore" class="brand" data-nav="explore">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+            <path d="M12 2.5C8.5 5.2 6.5 8.5 6.5 12C6.5 15.5 8.5 18.8 12 21.5C15.5 18.8 17.5 15.5 17.5 12C17.5 8.5 15.5 5.2 12 2.5Z" stroke="currentColor" stroke-width="1.8"/>
+            <path d="M9.5 4.5H14.5M9.5 19.5H14.5M12 2.5V21.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+            <path d="M6.8 12H17.2" stroke="currentColor" stroke-width="1.3" stroke-dasharray="2 2"/>
+          </svg>
+        </span>
+        <div>
+          <div class="brand-title">Phố &amp; Vị</div>
+          <div class="brand-sub">Đà Nẵng · Hội An</div>
+        </div>
+      </a>
+
+      <nav class="nav-tabs" aria-label="Điều hướng chính">
+        <button class="nav-btn active" data-tab="explore">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>
+          <span>Khám phá</span>
+        </button>
+        <button class="nav-btn" data-tab="map">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg>
+          <span>Bản đồ</span>
+        </button>
+        <button class="nav-btn" data-tab="planner">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+          <span>Lịch trình</span>
+          <span class="nav-badge" id="badge-planner">0</span>
+        </button>
+        <button class="nav-btn" data-tab="journal">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+          <span>Yêu thích &amp; Nhật ký</span>
+          <span class="nav-badge" id="badge-favorites">0</span>
+        </button>
+      </nav>
+
+      <div class="topbar-utilities">
+        <div class="lang-switch" id="lang-switch" role="group" aria-label="Language">
+          <button type="button" class="lang-btn active" data-lang="vi">VI</button>
+          <button type="button" class="lang-btn" data-lang="en">EN</button>
+        </div>
+        <button class="btn btn-outline btn-sm" id="install-pwa-btn" title="Cài đặt Phố &amp; Vị lên màn hình chính điện thoại / máy tính">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span class="hide-sm" id="install-pwa-label">Cài app</span>
+        </button>
+        <button class="btn btn-outline btn-sm contribute-trigger" id="topbar-contribute-btn" title="Đóng góp quán ngon hoặc điểm đến mới">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          <span class="hide-sm" id="topbar-contribute-label">Đóng góp</span>
+        </button>
+        <button class="theme-toggle-btn" id="theme-toggle-btn" aria-label="Chuyển giao diện sáng / tối" title="Chuyển chế độ Sáng / Tối">
+          <svg class="icon-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          <svg class="icon-sun hidden" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="main-wrap no-print">
+    <!-- ==================== VIEW 1: EXPLORE ==================== -->
+    <section id="view-explore" class="view-section active">
+      <!-- Editorial Hero -->
+      <div class="hero">
+        <div class="hero-media">
+          <img id="hero-img" src="images/hero-hoian.jpg" alt="Phố cổ Hội An rực rỡ đèn lồng bên sông Hoài" />
+          <div class="hero-overlay"></div>
+        </div>
+        <div class="container hero-content">
+          <div class="hero-eyebrow">Cẩm nang bản địa · Miền Trung 2026</div>
+          <h1>Chạm nhịp biển xanh Đà Thành,<br /><em>say hương vị phố cổ Hội An</em></h1>
+          <p class="hero-lead">
+            Tuyển chọn quán ngon chuẩn vị người bản xứ, điểm đến di sản, bản đồ chỉ đường tương tác và công cụ lập &amp; xuất lịch trình ăn chơi trọn vẹn từng khung giờ.
+          </p>
+          <div class="hero-actions">
+            <button class="btn btn-primary" id="hero-cta-explore">Khám phá 16 địa điểm</button>
+            <button class="btn btn-glass" id="hero-cta-planner">Xem 3 mẫu lịch trình</button>
+            <button class="btn btn-glass" id="hero-cta-contribute">+ Đóng góp quán ngon</button>
+          </div>
+          <div class="hero-stats">
+            <div class="hero-stat">
+              <strong id="stat-places">16</strong>
+              <span>Địa điểm tuyển chọn</span>
+            </div>
+            <div class="hero-stat">
+              <strong id="stat-reviews">0</strong>
+              <span>Đánh giá thực tế</span>
+            </div>
+            <div class="hero-stat">
+              <strong>3 mẫu</strong>
+              <span>Lịch trình 1N · 2N · 3N</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Filter & Search Bar -->
+      <div class="container explore-body" id="explore-list-anchor">
+        <div class="filter-panel">
+          <div class="filter-top-row">
+            <div class="search-box">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              <input type="text" id="search-input" placeholder="Tìm món ăn, quán ngon, địa điểm (vd: bun cha ca, che sau, com ga, rung dua...)" autocomplete="off" />
+              <button class="search-clear hidden" id="search-clear" title="Xóa tìm kiếm" aria-label="Xóa tìm kiếm">&times;</button>
+            </div>
+
+            <div class="area-segmented" id="area-filter" role="group" aria-label="Lọc khu vực"></div>
+
+            <div class="sort-wrap">
+              <label for="sort-select" class="sr-only">Sắp xếp</label>
+              <select id="sort-select" class="select-input">
+                <option value="featured">Nổi bật nhất</option>
+                <option value="rating">Đánh giá cao nhất</option>
+                <option value="price-asc">Giá từ thấp đến cao</option>
+                <option value="price-desc">Giá từ cao đến thấp</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="filter-subrows">
+            <div class="category-pills" id="category-filter" role="group" aria-label="Lọc danh mục"></div>
+            <div class="time-slot-bar">
+              <span class="filter-row-label">Khung giờ:</span>
+              <div class="time-pills" id="time-filter" role="group" aria-label="Lọc theo khung giờ"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="results-meta">
+          <div class="results-meta-left">
+            <p id="results-count">Đang hiển thị <strong>16</strong> địa điểm</p>
+            <button type="button" class="sync-pill" id="sync-status-pill" title="Nhấn để cấu hình kết nối đám mây Supabase">
+              <span class="sync-dot"></span>
+              <span id="sync-status-text">Đang kết nối...</span>
+            </button>
+          </div>
+          <div class="results-meta-right">
+            <button class="btn-link hidden" id="reset-filters-btn">Xóa bộ lọc</button>
+            <button class="btn btn-outline btn-sm" id="inline-contribute-btn">+ Thêm quán của bạn</button>
+          </div>
+        </div>
+
+        <!-- Cards Grid -->
+        <div class="places-grid" id="places-grid"></div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 2: INTERACTIVE MAP ==================== -->
+    <section id="view-map" class="view-section">
+      <div class="container map-section-wrap">
+        <div class="section-header-row">
+          <div>
+            <div class="section-eyebrow">Bản đồ tương tác · Chỉ đường Google Maps</div>
+            <h2>Tọa độ quán ngon &amp; điểm check-in</h2>
+          </div>
+          <div class="map-controls-bar">
+            <div class="map-mode-group" id="map-route-selector"></div>
+            <button class="btn btn-outline btn-sm" id="map-fit-all">Thu phóng toàn vùng</button>
+          </div>
+        </div>
+
+        <div class="map-layout">
+          <aside class="map-sidebar">
+            <div class="map-sidebar-filter">
+              <select id="map-area-select" class="select-input full-width">
+                <option value="all">Tất cả khu vực (Đà Nẵng &amp; Hội An)</option>
+                <option value="danang">Chỉ Đà Nẵng</option>
+                <option value="hoian">Chỉ Hội An</option>
+              </select>
+              <select id="map-category-select" class="select-input full-width"></select>
+            </div>
+            <div class="map-places-list" id="map-places-list"></div>
+          </aside>
+
+          <div class="map-canvas-wrap">
+            <div id="leaflet-map" class="leaflet-map"></div>
+            <div class="map-legend" id="map-legend"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 3: TRIP PLANNER ==================== -->
+    <section id="view-planner" class="view-section">
+      <div class="container planner-wrap">
+        <div class="section-header-row">
+          <div>
+            <div class="section-eyebrow">Lập lịch trình ăn &amp; chơi</div>
+            <h2>Kế hoạch chuyến đi của bạn</h2>
+          </div>
+          <div class="planner-header-actions">
+            <button class="btn btn-teal btn-sm" id="planner-share-link-btn">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+              <span id="planner-share-link-label">Chia sẻ link</span>
+            </button>
+            <button class="btn btn-primary btn-sm" id="planner-print-btn">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+              <span id="planner-print-label">In / Xuất PDF</span>
+            </button>
+            <button class="btn btn-outline btn-sm" id="planner-copy-btn">Sao chép chữ</button>
+            <button class="btn btn-outline btn-sm" id="planner-export-json-btn">Xuất sao lưu</button>
+            <label class="btn btn-outline btn-sm" for="planner-import-json-input" style="cursor:pointer;">
+              <span id="planner-import-label">Nhập sao lưu</span>
+              <input type="file" id="planner-import-json-input" accept="application/json" class="sr-only" />
+            </label>
+          </div>
+        </div>
+
+        <!-- Shared Link Banner (shown when opened from a ?trip=... link) -->
+        <div class="shared-trip-banner hidden" id="shared-trip-banner">
+          <span id="shared-trip-banner-text">Bạn đang xem một lịch trình được chia sẻ qua đường link.</span>
+          <button type="button" class="btn btn-outline btn-sm" id="dismiss-shared-banner">Đã hiểu</button>
+        </div>
+
+        <!-- Smart Trip Generator Panel -->
+        <form class="smart-planner-card" id="smart-planner-form">
+          <div class="smart-planner-head">
+            <div>
+              <h3 id="smart-title">Trợ lý tạo lịch trình thông minh</h3>
+              <p id="smart-subtitle">Chọn số ngày, ngân sách &amp; gu trải nghiệm — tự động sắp xếp tuyến đường Đà Nẵng / Hội An hợp lý</p>
+            </div>
+            <button type="submit" class="btn btn-primary btn-sm" id="smart-generate-btn">Tạo lịch trình tối ưu ngay</button>
+          </div>
+
+          <div class="smart-grid">
+            <div class="form-group">
+              <label for="smart-days" id="smart-days-label">Thời lượng</label>
+              <select id="smart-days" class="select-input full-width">
+                <option value="1">1 ngày</option>
+                <option value="2" selected>2 ngày</option>
+                <option value="3">3 ngày</option>
+                <option value="4">4 ngày</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="smart-budget" id="smart-budget-label">Ngân sách / ngày</label>
+              <select id="smart-budget" class="select-input full-width">
+                <option value="320000">Tiết kiệm (~300k/ngày)</option>
+                <option value="750000" selected>Cân bằng (~750k/ngày)</option>
+                <option value="1600000">Thoải mái (~1.5tr/ngày)</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="smart-area" id="smart-area-label">Khu vực</label>
+              <select id="smart-area" class="select-input full-width">
+                <option value="all">Đà Nẵng &amp; Hội An</option>
+                <option value="danang">Chỉ Đà Nẵng</option>
+                <option value="hoian">Chỉ Hội An</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="smart-pace" id="smart-pace-label">Nhịp độ</label>
+              <select id="smart-pace" class="select-input full-width">
+                <option value="relax">Thong thả (3–4 điểm/ngày)</option>
+                <option value="active" selected>Khám phá dày (5–6 điểm/ngày)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="smart-vibes-row">
+            <span class="filter-row-label" id="smart-vibe-label">Gu trải nghiệm:</span>
+            <div class="checkbox-pills">
+              <label class="check-pill"><input type="checkbox" name="smart-vibe" value="dac-san" checked /> <span id="vibe-food-label">Đặc sản &amp; Street Food</span></label>
+              <label class="check-pill"><input type="checkbox" name="smart-vibe" value="seafood-cafe" checked /> <span id="vibe-seafood-label">Hải sản &amp; Cà phê chill</span></label>
+              <label class="check-pill"><input type="checkbox" name="smart-vibe" value="tham-quan" checked /> <span id="vibe-heritage-label">Di sản &amp; Check-in</span></label>
+              <label class="check-pill"><input type="checkbox" name="smart-vibe" value="bien-thien-nhien" checked /> <span id="vibe-nature-label">Biển &amp; Thiên nhiên</span></label>
+            </div>
+          </div>
+        </form>
+
+        <!-- Template Switcher Bar -->
+        <div class="template-strip">
+          <div class="template-strip-head">
+            <strong>Gợi ý lịch trình có sẵn:</strong>
+            <span class="template-hint">Chọn một mẫu để áp dụng nhanh, sau đó tùy chỉnh tự do theo ý bạn</span>
+          </div>
+          <div class="template-cards" id="planner-templates"></div>
+        </div>
+
+        <!-- Budget & Trip Summary Strip -->
+        <div class="planner-summary-grid">
+          <div class="summary-card">
+            <span class="summary-label">Tổng số ngày</span>
+            <strong class="summary-value" id="summary-days">2 ngày</strong>
+          </div>
+          <div class="summary-card">
+            <span class="summary-label">Điểm dừng đã lên lịch</span>
+            <strong class="summary-value" id="summary-stops">0 điểm</strong>
+          </div>
+          <div class="summary-card">
+            <span class="summary-label">Chi phí ước tính ngày đang chọn</span>
+            <strong class="summary-value accent" id="summary-day-cost">0đ</strong>
+          </div>
+          <div class="summary-card">
+            <span class="summary-label">Tổng ngân sách ăn chơi / người</span>
+            <strong class="summary-value" id="summary-total-cost">0đ</strong>
+          </div>
+        </div>
+
+        <!-- Day Tabs -->
+        <div class="day-tabs-bar">
+          <div class="day-tabs" id="planner-day-tabs"></div>
+          <div class="day-bar-right">
+            <button class="btn btn-outline btn-sm" id="planner-show-map-btn">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/></svg>
+              Xem tuyến ngày này
+            </button>
+            <button class="btn btn-outline btn-sm" id="add-day-btn">+ Thêm ngày</button>
+          </div>
+        </div>
+
+        <div class="planner-board">
+          <div class="planner-day-header">
+            <input type="text" id="day-title-input" class="day-title-input" aria-label="Tiêu đề ngày" />
+            <div class="day-header-btns">
+              <button class="btn btn-primary btn-sm" id="open-add-stop-btn">+ Thêm địa điểm</button>
+              <button class="btn btn-danger-ghost btn-sm" id="delete-day-btn" title="Xóa ngày này">Xóa ngày</button>
+            </div>
+          </div>
+
+          <div class="timeline-list" id="planner-timeline"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 4: FAVORITES & JOURNAL ==================== -->
+    <section id="view-journal" class="view-section">
+      <div class="container journal-wrap">
+        <div class="section-header-row">
+          <div>
+            <div class="section-eyebrow">Góc cá nhân · Lưu tự động trên máy</div>
+            <h2>Danh sách yêu thích &amp; Nhật ký hành trình</h2>
+          </div>
+          <div class="subtab-segmented" id="personal-subtabs">
+            <button class="subtab-btn active" data-subtab="favorites">Địa điểm đã lưu (<span id="fav-count-inline">0</span>)</button>
+            <button class="subtab-btn" data-subtab="diary">Nhật ký trải nghiệm (<span id="diary-count-inline">0</span>)</button>
+          </div>
+        </div>
+
+        <!-- Subtab A: Favorites -->
+        <div id="subview-favorites" class="subview active">
+          <div class="places-grid" id="favorites-grid"></div>
+          <div class="empty-state hidden" id="favorites-empty">
+            <div class="empty-icon">
+              <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+            </div>
+            <h3>Chưa có địa điểm yêu thích nào</h3>
+            <p>Nhấn biểu tượng trái tim trên bất kỳ quán ngon hoặc điểm tham quan nào để lưu lại danh sách riêng của bạn.</p>
+            <button class="btn btn-primary" data-jump-tab="explore">Khám phá ngay</button>
+          </div>
+        </div>
+
+        <!-- Subtab B: Personal Travel Journal -->
+        <div id="subview-diary" class="subview">
+          <div class="diary-layout">
+            <form class="diary-form card-surface" id="journal-form">
+              <h3>Viết nhật ký trải nghiệm</h3>
+              <p class="form-hint">Lưu lại hương vị món ăn, cảm xúc hoặc mẹo nhỏ cho lần quay lại Đà Nẵng – Hội An.</p>
+
+              <div class="form-group">
+                <label for="journal-title">Tiêu đề kỷ niệm *</label>
+                <input type="text" id="journal-title" required placeholder="Vd: Tô mì Quảng sáng sớm trời mưa nhẹ..." />
+              </div>
+
+              <div class="form-row-2">
+                <div class="form-group">
+                  <label for="journal-date">Ngày trải nghiệm</label>
+                  <input type="date" id="journal-date" required />
+                </div>
+                <div class="form-group">
+                  <label for="journal-place">Gắn địa điểm</label>
+                  <select id="journal-place" class="select-input full-width"></select>
+                </div>
+              </div>
+
+              <div class="form-row-2">
+                <div class="form-group">
+                  <label for="journal-mood">Cảm xúc chuyến đi</label>
+                  <select id="journal-mood" class="select-input full-width">
+                    <option value="Thư thái">Thư thái</option>
+                    <option value="Mê ẩm thực">Mê ẩm thực</option>
+                    <option value="Hào hứng">Hào hứng</option>
+                    <option value="Bình yên">Bình yên</option>
+                    <option value="Ấn tượng mạnh">Ấn tượng mạnh</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label for="journal-rating">Đánh giá cá nhân</label>
+                  <select id="journal-rating" class="select-input full-width">
+                    <option value="5">5 ★ — Tuyệt vời</option>
+                    <option value="4">4 ★ — Rất thích</option>
+                    <option value="3">3 ★ — Khá ổn</option>
+                    <option value="2">2 ★ — Bình thường</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label for="journal-photo">Ảnh kỷ niệm (tùy chọn)</label>
+                <input type="file" id="journal-photo" accept="image/*" class="file-input" />
+              </div>
+
+              <div class="form-group">
+                <label for="journal-content">Ghi chú trải nghiệm *</label>
+                <textarea id="journal-content" rows="4" required placeholder="Món gì ngon nhất? Góc nào chụp hình đẹp? Bạn muốn nhắn nhủ gì cho chuyến đi sau?"></textarea>
+              </div>
+
+              <button type="submit" class="btn btn-primary full-width">Lưu vào nhật ký</button>
+            </form>
+
+            <div class="diary-feed">
+              <div class="diary-list" id="journal-list"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ==================== PRINTABLE ITINERARY SHEET (PDF) ==================== -->
+  <section id="print-itinerary-sheet" class="print-only" aria-hidden="true"></section>
+
+  <!-- ==================== PLACE DETAIL & REVIEW MODAL ==================== -->
+  <div class="modal-backdrop hidden no-print" id="place-modal" role="dialog" aria-modal="true" aria-labelledby="modal-place-title">
+    <div class="modal-dialog modal-lg">
+      <button class="modal-close" id="close-place-modal" aria-label="Đóng">&times;</button>
+      <div id="place-modal-body"></div>
+    </div>
+  </div>
+
+  <!-- ==================== ADD TO TRIP MODAL ==================== -->
+  <div class="modal-backdrop hidden no-print" id="add-trip-modal" role="dialog" aria-modal="true" aria-labelledby="add-trip-title">
+    <div class="modal-dialog modal-sm">
+      <button class="modal-close" id="close-add-trip-modal" aria-label="Đóng">&times;</button>
+      <div class="modal-pad">
+        <div class="section-eyebrow">Lịch trình cá nhân</div>
+        <h3 id="add-trip-title">Thêm điểm vào lịch trình</h3>
+        <form id="add-trip-form" class="stack-form">
+          <div class="form-group">
+            <label for="trip-pick-place">Chọn địa điểm / quán ăn</label>
+            <select id="trip-pick-place" class="select-input full-width" required></select>
+          </div>
+          <div class="form-row-2">
+            <div class="form-group">
+              <label for="trip-pick-day">Chọn ngày</label>
+              <select id="trip-pick-day" class="select-input full-width" required></select>
+            </div>
+            <div class="form-group">
+              <label for="trip-pick-time">Khung giờ dự kiến</label>
+              <input type="time" id="trip-pick-time" value="09:00" required />
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="trip-pick-note">Ghi chú món ăn / hoạt động</label>
+            <input type="text" id="trip-pick-note" placeholder="Vd: Gọi mì Quảng ếch, nhớ xin ớt xanh..." />
+          </div>
+          <button type="submit" class="btn btn-primary full-width">Thêm vào lịch trình</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== CONTRIBUTE NEW PLACE MODAL ==================== -->
+  <div class="modal-backdrop hidden no-print" id="contribute-modal" role="dialog" aria-modal="true" aria-labelledby="contribute-title">
+    <div class="modal-dialog modal-md">
+      <button class="modal-close" id="close-contribute-modal" aria-label="Đóng">&times;</button>
+      <div class="modal-pad">
+        <div class="section-eyebrow">Cộng đồng Phố &amp; Vị</div>
+        <h3 id="contribute-title">Đóng góp quán ngon / điểm đến mới</h3>
+        <form id="contribute-form" class="stack-form">
+          <div class="form-group">
+            <label for="cp-name">Tên quán ăn hoặc địa điểm *</label>
+            <input type="text" id="cp-name" required placeholder="Vd: Bún Mắm Nêm Bà Thuyên, Quán Cà Phê Cửa Ngõ..." />
+          </div>
+          <div class="form-group">
+            <label for="cp-subtitle">Mô tả điểm đặc sắc ngắn gọn *</label>
+            <input type="text" id="cp-subtitle" required placeholder="Vd: Mắm nêm pha đậm đà cùng thịt heo quay da giòn rụm" />
+          </div>
+          <div class="form-row-2">
+            <div class="form-group">
+              <label for="cp-area">Khu vực</label>
+              <select id="cp-area" class="select-input full-width">
+                <option value="danang">Đà Nẵng</option>
+                <option value="hoian">Hội An</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="cp-category">Danh mục</label>
+              <select id="cp-category" class="select-input full-width">
+                <option value="dac-san">Đặc sản &amp; Quán ngon</option>
+                <option value="hai-san">Hải sản tươi sống</option>
+                <option value="cafe">Cà phê &amp; Tráng miệng</option>
+                <option value="tham-quan">Di sản &amp; Điểm đến</option>
+                <option value="bien-thien-nhien">Biển &amp; Thiên nhiên</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label>Khung giờ phù hợp</label>
+            <div class="checkbox-pills">
+              <label class="check-pill"><input type="checkbox" name="cp-slot" value="sang" checked /> Sáng</label>
+              <label class="check-pill"><input type="checkbox" name="cp-slot" value="trua" checked /> Trưa</label>
+              <label class="check-pill"><input type="checkbox" name="cp-slot" value="chieu" /> Chiều / Xế</label>
+              <label class="check-pill"><input type="checkbox" name="cp-slot" value="toi" /> Tối</label>
+            </div>
+          </div>
+
+          <div class="form-row-2">
+            <div class="form-group">
+              <label for="cp-price-range">Khoảng giá tham khảo</label>
+              <input type="text" id="cp-price-range" placeholder="Vd: 35.000đ – 60.000đ" value="40.000đ – 70.000đ" />
+            </div>
+            <div class="form-group">
+              <label for="cp-avg-cost">Chi phí dự kiến / người (VNĐ)</label>
+              <input type="number" id="cp-avg-cost" min="0" step="5000" value="50000" />
+            </div>
+          </div>
+
+          <div class="form-row-2">
+            <div class="form-group">
+              <label for="cp-contributor">Tên của bạn (người đề xuất)</label>
+              <input type="text" id="cp-contributor" placeholder="Vd: Minh Anh, Thổ địa Đà Nẵng..." />
+            </div>
+            <div class="form-group">
+              <label for="cp-hours">Giờ mở cửa</label>
+              <input type="text" id="cp-hours" value="07:00 – 21:00" />
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="cp-address">Địa chỉ chi tiết *</label>
+            <input type="text" id="cp-address" required placeholder="Số nhà, đường, quận/phường..." />
+          </div>
+
+          <div class="form-group">
+            <div class="picker-map-head">
+              <label>Chạm lên bản đồ để chấm vị trí quán</label>
+              <div class="picker-map-shortcuts">
+                <button type="button" class="mini-chip-btn" id="pick-center-danang">Đà Nẵng</button>
+                <button type="button" class="mini-chip-btn" id="pick-center-hoian">Hội An</button>
+                <button type="button" class="mini-chip-btn" id="pick-my-location">Vị trí của tôi</button>
+              </div>
+            </div>
+            <div id="contribute-mini-map" class="contribute-mini-map"></div>
+            <div class="picker-coords-readout">
+              <span>Chạm hoặc kéo ghim đỏ đến đúng vị trí quán.</span>
+              <strong id="cp-coords-display">16.0645, 108.2210</strong>
+            </div>
+            <input type="hidden" id="cp-lat" value="16.0645" />
+            <input type="hidden" id="cp-lng" value="108.2210" />
+          </div>
+
+          <div class="form-group">
+            <label for="cp-must-try">Món phải thử / trải nghiệm nổi bật (ngăn cách dấu phẩy)</label>
+            <input type="text" id="cp-must-try" placeholder="Vd: Bún mắm thịt quay, Nem chua, Trà đá" />
+          </div>
+
+          <div class="form-group">
+            <label for="cp-tip">Mẹo bản địa / đánh giá nhanh</label>
+            <textarea id="cp-tip" rows="2" placeholder="Chia sẻ góc ngồi đẹp, cách gọi món ngon hoặc khung giờ đỡ đông..."></textarea>
+          </div>
+
+          <div class="form-group">
+            <label for="cp-photo">Ảnh chụp địa điểm (tùy chọn)</label>
+            <input type="file" id="cp-photo" accept="image/*" class="file-input" />
+          </div>
+
+          <button type="submit" class="btn btn-primary full-width">Đăng địa điểm lên Phố &amp; Vị</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== SUPABASE CLOUD CONFIG MODAL ==================== -->
+  <div class="modal-backdrop hidden no-print" id="cloud-modal" role="dialog" aria-modal="true" aria-labelledby="cloud-modal-title">
+    <div class="modal-dialog modal-md">
+      <button class="modal-close" id="close-cloud-modal" aria-label="Đóng">&times;</button>
+      <div class="modal-pad">
+        <div class="section-eyebrow" id="cloud-eyebrow">Đồng bộ đám mây · Đưa app lên Internet</div>
+        <h3 id="cloud-modal-title">Cài đặt kết nối Supabase</h3>
+        <p class="form-hint" id="cloud-intro">
+          Kết nối dự án Supabase miễn phí để mọi người trên Internet cùng đóng góp quán ngon &amp; đánh giá theo thời gian thực. Bỏ trống nếu bạn chỉ muốn dùng máy chủ SQLite cục bộ.
+        </p>
+
+        <div class="cloud-steps-box">
+          <strong>3 bước nhanh để đưa web lên mạng:</strong>
+          <ol>
+            <li>Tạo dự án miễn phí tại <strong>supabase.com</strong> và chạy mã SQL tạo bảng (bấm nút sao chép bên dưới).</li>
+            <li>Dán <strong>Project URL</strong> &amp; <strong>Anon Public Key</strong> vào biểu mẫu này (hoặc tệp <code>supabase-config.js</code>).</li>
+            <li>Kéo thả thư mục dự án lên <strong>Netlify Drop / Vercel / Cloudflare Pages</strong> (xem <code>DEPLOY.md</code>).</li>
+          </ol>
+          <button type="button" class="btn btn-outline btn-sm" id="cloud-copy-sql-btn">Sao chép mã SQL tạo bảng</button>
+        </div>
+
+        <form id="cloud-config-form" class="stack-form">
+          <div class="form-group">
+            <label for="sb-url-input">Supabase Project URL</label>
+            <input type="text" id="sb-url-input" placeholder="https://xxxxxxxxxxxx.supabase.co" />
+          </div>
+          <div class="form-group">
+            <label for="sb-key-input">Supabase Anon Public Key</label>
+            <input type="text" id="sb-key-input" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." />
+          </div>
+          <div class="cloud-form-actions">
+            <button type="submit" class="btn btn-primary" id="cloud-save-btn">Kiểm tra &amp; Kết nối Supabase</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="cloud-disconnect-btn">Ngắt kết nối (dùng SQLite / cục bộ)</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div class="toast-container no-print" id="toast-container" aria-live="polite"></div>
+
+  <!-- Mobile Bottom Bar -->
+  <nav class="mobile-bottom-nav no-print" aria-label="Điều hướng di động">
+    <button class="mobile-nav-btn active" data-tab="explore">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>
+      <span>Khám phá</span>
+    </button>
+    <button class="mobile-nav-btn" data-tab="map">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/></svg>
+      <span>Bản đồ</span>
+    </button>
+    <button class="mobile-nav-btn" data-tab="planner">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+      <span>Lịch trình</span>
+    </button>
+    <button class="mobile-nav-btn" data-tab="journal">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+      <span>Nhật ký</span>
+    </button>
+  </nav>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

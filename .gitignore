@@ -1,0 +1,15 @@
+# Dependencies
+node_modules/
+
+# Local SQLite database & OS clutter
+phovavi.db
+.DS_Store
+*.log
+
+# Native build artifacts (generated during CI or local build)
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+ios/App/Pods/
+ios/DerivedData/

@@ -1,0 +1,28 @@
+{
+  "appId": "vn.phovavi.app",
+  "appName": "Phố & Vị",
+  "webDir": "deploy-ready",
+  "server": {
+    "androidScheme": "https",
+    "iosScheme": "capacitor"
+  },
+  "ios": {
+    "contentInset": "automatic",
+    "backgroundColor": "#FAF6F0"
+  },
+  "android": {
+    "backgroundColor": "#FAF6F0",
+    "allowMixedContent": false
+  },
+  "plugins": {
+    "StatusBar": {
+      "style": "DARK",
+      "backgroundColor": "#FAF6F0"
+    },
+    "SplashScreen": {
+      "launchShowDuration": 1200,
+      "backgroundColor": "#B84228",
+      "showSpinner": false
+    }
+  }
+}

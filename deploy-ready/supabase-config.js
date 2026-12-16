@@ -1,0 +1,253 @@
+/**
+ * Phố & Vị — Cấu hình kết nối Supabase (Cloud Multi-User Sync)
+ *
+ * Bạn có thể cấu hình bằng 1 trong 2 cách:
+ * - Cách 1 (để deploy cố định lên Internet): điền trực tiếp `url` và `anonKey` bên dưới.
+ * - Cách 2 (dùng thử ngay trên trình duyệt): nhấn vào nhãn trạng thái đồng bộ trên app
+ *   và dán Project URL + Anon Key vào khung Cài đặt Supabase.
+ */
+
+const RUNTIME_KEY = 'phovavi_supabase_runtime_v1';
+
+export const SUPABASE_CONFIG = {
+  url: 'https://lvipqrhooojksuqowiru.supabase.co',
+  anonKey: 'sb_publishable_MiVkf8ZLNyEIlSIrRChuLQ_4-54__iH',
+};
+
+export function getActiveSupabaseConfig() {
+  if (SUPABASE_CONFIG.url?.trim() && SUPABASE_CONFIG.anonKey?.trim()) {
+    return {
+      url: SUPABASE_CONFIG.url.trim().replace(/\/+$/, ''),
+      anonKey: SUPABASE_CONFIG.anonKey.trim(),
+      source: 'file',
+    };
+  }
+  try {
+    const raw = localStorage.getItem(RUNTIME_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed?.url?.trim() && parsed?.anonKey?.trim()) {
+        return {
+          url: parsed.url.trim().replace(/\/+$/, ''),
+          anonKey: parsed.anonKey.trim(),
+          source: 'runtime',
+        };
+      }
+    }
+  } catch {}
+  return { url: '', anonKey: '', source: 'none' };
+}
+
+export function saveRuntimeSupabaseConfig(url, anonKey) {
+  try {
+    localStorage.setItem(
+      RUNTIME_KEY,
+      JSON.stringify({ url: url.trim().replace(/\/+$/, ''), anonKey: anonKey.trim() })
+    );
+  } catch {}
+}
+
+export function clearRuntimeSupabaseConfig() {
+  try {
+    localStorage.removeItem(RUNTIME_KEY);
+  } catch {}
+}
+
+export function isSupabaseConfigured() {
+  const cfg = getActiveSupabaseConfig();
+  return Boolean(cfg.url && cfg.anonKey);
+}
+
+function supabaseHeaders(anonKey, extra = {}) {
+  const headers = {
+    apikey: anonKey,
+    'Content-Type': 'application/json',
+    ...extra,
+  };
+  // Legacy anon JWT keys require Bearer auth; new sb_publishable_ keys authenticate via apikey header
+  if (anonKey && anonKey.startsWith('eyJ')) {
+    headers.Authorization = `Bearer ${anonKey}`;
+  }
+  return headers;
+}
+
+export async function testSupabaseConnection(url, anonKey) {
+  const cleanUrl = url.trim().replace(/\/+$/, '');
+  const cleanKey = anonKey.trim();
+  const res = await fetch(`${cleanUrl}/rest/v1/places?select=id&limit=1`, {
+    headers: supabaseHeaders(cleanKey),
+  });
+  if (!res.ok) {
+    const text = await res.text().catch(() => '');
+    throw new Error(`HTTP ${res.status}${text ? `: ${text.slice(0, 120)}` : ''}`);
+  }
+  return true;
+}
+
+export async function sbListPlaces() {
+  const cfg = getActiveSupabaseConfig();
+  const res = await fetch(`${cfg.url}/rest/v1/places?select=*&order=created_at.desc`, {
+    headers: supabaseHeaders(cfg.anonKey),
+  });
+  if (!res.ok) throw new Error('Supabase list places failed');
+  const rows = await res.json();
+  return rows.map((row) => ({
+    id: row.id,
+    isUserContributed: true,
+    isCommunityShared: true,
+    name: row.name,
+    subtitle: row.subtitle,
+    area: row.area,
+    areaLabel: row.area_label,
+    category: row.category,
+    timeSlots: Array.isArray(row.time_slots) ? row.time_slots : ['sang', 'trua'],
+    priceLevel: row.price_level || 1,
+    priceRange: row.price_range,
+    avgCost: row.avg_cost || 50000,
+    rating: 5.0,
+    reviewCount: 1,
+    openHours: row.open_hours,
+    bestTime: row.best_time,
+    address: row.address,
+    coords: [row.lat, row.lng],
+    image: row.image,
+    tags: Array.isArray(row.tags) ? row.tags : ['Cộng đồng đề xuất'],
+    mustTry: Array.isArray(row.must_try) ? row.must_try : [row.name],
+    localTip: row.local_tip || '',
+    description: row.description || row.subtitle,
+    contributor: row.contributor || 'Cộng đồng',
+    reviews: [],
+  }));
+}
+
+export async function sbCreatePlace(place) {
+  const cfg = getActiveSupabaseConfig();
+  const id = place.id || `sb-${Date.now()}`;
+  const body = {
+    id,
+    name: place.name,
+    subtitle: place.subtitle,
+    area: place.area,
+    area_label: place.areaLabel,
+    category: place.category,
+    time_slots: place.timeSlots,
+    price_level: place.priceLevel,
+    price_range: place.priceRange,
+    avg_cost: place.avgCost,
+    open_hours: place.openHours,
+    best_time: place.bestTime,
+    address: place.address,
+    lat: place.coords[0],
+    lng: place.coords[1],
+    image: place.image,
+    tags: place.tags,
+    must_try: place.mustTry,
+    local_tip: place.localTip,
+    description: place.description,
+    contributor: place.contributor || 'Cộng đồng',
+  };
+
+  const res = await fetch(`${cfg.url}/rest/v1/places`, {
+    method: 'POST',
+    headers: supabaseHeaders(cfg.anonKey, { Prefer: 'return=representation' }),
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error('Supabase insert place failed');
+  return { ...place, id, isUserContributed: true, isCommunityShared: true };
+}
+
+export async function sbDeletePlace(placeId) {
+  const cfg = getActiveSupabaseConfig();
+  const res = await fetch(`${cfg.url}/rest/v1/places?id=eq.${encodeURIComponent(placeId)}`, {
+    method: 'DELETE',
+    headers: supabaseHeaders(cfg.anonKey),
+  });
+  if (!res.ok) throw new Error('Supabase delete place failed');
+}
+
+export async function sbListReviews() {
+  const cfg = getActiveSupabaseConfig();
+  const res = await fetch(`${cfg.url}/rest/v1/reviews?select=*&order=created_at.desc`, {
+    headers: supabaseHeaders(cfg.anonKey),
+  });
+  if (!res.ok) throw new Error('Supabase list reviews failed');
+  const rows = await res.json();
+  const grouped = {};
+  rows.forEach((r) => {
+    if (!grouped[r.place_id]) grouped[r.place_id] = [];
+    grouped[r.place_id].push({
+      id: r.id,
+      author: r.author,
+      date: r.date,
+      rating: r.rating,
+      text: r.text,
+      helpful: r.helpful || 0,
+    });
+  });
+  return grouped;
+}
+
+export async function sbCreateReview(review) {
+  const cfg = getActiveSupabaseConfig();
+  const body = {
+    id: review.id || `sbrev-${Date.now()}`,
+    place_id: review.placeId,
+    author: review.author,
+    date: review.date,
+    rating: review.rating,
+    text: review.text,
+    helpful: 0,
+  };
+  const res = await fetch(`${cfg.url}/rest/v1/reviews`, {
+    method: 'POST',
+    headers: supabaseHeaders(cfg.anonKey),
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error('Supabase insert review failed');
+  return review;
+}
+
+export const SUPABASE_SCHEMA_SQL = `create table if not exists public.places (
+  id text primary key,
+  name text not null,
+  subtitle text not null,
+  area text not null check (area in ('danang', 'hoian')),
+  area_label text not null,
+  category text not null,
+  time_slots jsonb not null default '["sang","trua"]'::jsonb,
+  price_level integer not null default 1,
+  price_range text not null,
+  avg_cost integer not null default 50000,
+  open_hours text not null default '07:00 – 21:00',
+  best_time text not null default 'Cả ngày',
+  address text not null,
+  lat double precision not null,
+  lng double precision not null,
+  image text not null,
+  tags jsonb not null default '[]'::jsonb,
+  must_try jsonb not null default '[]'::jsonb,
+  local_tip text not null default '',
+  description text not null default '',
+  contributor text not null default 'Cộng đồng',
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.reviews (
+  id text primary key,
+  place_id text not null,
+  author text not null,
+  date text not null,
+  rating integer not null check (rating between 1 and 5),
+  text text not null,
+  helpful integer not null default 0,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists idx_reviews_place_id on public.reviews(place_id);
+alter table public.places enable row level security;
+alter table public.reviews enable row level security;
+create policy "Public read places" on public.places for select using (true);
+create policy "Public insert places" on public.places for insert with check (true);
+create policy "Public delete places" on public.places for delete using (true);
+create policy "Public read reviews" on public.reviews for select using (true);
+create policy "Public insert reviews" on public.reviews for insert with check (true);`;

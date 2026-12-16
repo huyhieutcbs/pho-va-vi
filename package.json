@@ -1,0 +1,27 @@
+{
+  "name": "pho-va-vi",
+  "version": "2.2.0",
+  "private": true,
+  "description": "Phố & Vị — Cẩm Nang Du Lịch & Ẩm Thực Đà Nẵng · Hội An (Web PWA + Native iOS & Android via Capacitor)",
+  "scripts": {
+    "dev": "python3 server.py",
+    "build:web": "python3 build-deploy.py",
+    "cap:sync": "npm run build:web && npx cap sync",
+    "cap:add:ios": "npm run build:web && npx cap add ios",
+    "cap:add:android": "npm run build:web && npx cap add android",
+    "cap:ios": "npm run cap:sync && npx cap open ios",
+    "cap:android": "npm run cap:sync && npx cap open android"
+  },
+  "dependencies": {
+    "@capacitor/core": "^7.0.0",
+    "@capacitor/geolocation": "^7.0.0",
+    "@capacitor/share": "^7.0.0",
+    "@capacitor/splash-screen": "^7.0.0",
+    "@capacitor/status-bar": "^7.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/android": "^7.0.0",
+    "@capacitor/cli": "^7.0.0",
+    "@capacitor/ios": "^7.0.0"
+  }
+}

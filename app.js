@@ -1,0 +1,2477 @@
+import { AREAS, CATEGORIES, DEFAULT_JOURNAL, DEFAULT_TRIP, PLACES, TIME_SLOTS, TRIP_TEMPLATES } from './data.js';
+import {
+  AREA_LABELS_EN,
+  CATEGORY_LABELS_EN,
+  PLACE_EN,
+  TEMPLATE_EN,
+  TIME_SLOT_LABELS_EN,
+  UI_STRINGS,
+} from './i18n.js';
+import {
+  clearRuntimeSupabaseConfig,
+  getActiveSupabaseConfig,
+  isSupabaseConfigured,
+  saveRuntimeSupabaseConfig,
+  sbCreatePlace,
+  sbCreateReview,
+  sbDeletePlace,
+  sbListPlaces,
+  sbListReviews,
+  SUPABASE_SCHEMA_SQL,
+  testSupabaseConnection,
+} from './supabase-config.js';
+
+const STORAGE_KEYS = {
+  favorites: 'phovavi_favorites_v1',
+  trip: 'phovavi_trip_v1',
+  reviews: 'phovavi_reviews_v1',
+  journal: 'phovavi_journal_v1',
+  userPlaces: 'phovavi_user_places_v1',
+  theme: 'phovavi_theme_v1',
+  lang: 'phovavi_lang_v1',
+};
+
+const DEFAULT_CATEGORY_IMAGES = {
+  'dac-san': 'images/mi-quang.jpg',
+  'hai-san': 'images/hai-san-danang.jpg',
+  cafe: 'images/cafe-faifo.jpg',
+  'tham-quan': 'images/hero-hoian.jpg',
+  'bien-thien-nhien': 'images/my-khe-beach.jpg',
+};
+
+const state = {
+  activeTab: 'explore',
+  personalSubtab: 'favorites',
+  search: '',
+  area: 'all',
+  category: 'all',
+  timeSlot: 'all',
+  sort: 'featured',
+  mapArea: 'all',
+  mapCategory: 'all',
+  mapRouteDay: null,
+  selectedMapPlaceId: null,
+  activeDayIndex: 0,
+  favorites: loadJSON(STORAGE_KEYS.favorites, ['pho-co-hoi-an', 'mi-quang-ba-mua']),
+  trip: loadJSON(STORAGE_KEYS.trip, structuredClone(DEFAULT_TRIP)),
+  userReviews: loadJSON(STORAGE_KEYS.reviews, {}),
+  journal: loadJSON(STORAGE_KEYS.journal, structuredClone(DEFAULT_JOURNAL)),
+  userPlaces: loadJSON(STORAGE_KEYS.userPlaces, []),
+  backendMode: 'local', // 'supabase' | 'sqlite' | 'local'
+  lang: localStorage.getItem(STORAGE_KEYS.lang) === 'en' ? 'en' : 'vi',
+  theme: localStorage.getItem(STORAGE_KEYS.theme) || (window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'),
+};
+
+let leafletMap = null;
+let markerLayer = null;
+let routeLayer = null;
+let markerMap = new Map();
+
+let pickerMap = null;
+let pickerMarker = null;
+let deferredInstallPrompt = null;
+
+/* ==================== UTILITIES ==================== */
+function loadJSON(key, fallback) {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function saveJSON(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Gracefully ignore storage quota errors
+  }
+}
+
+function normalizeText(str = '') {
+  return str
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd');
+}
+
+function escapeHTML(str = '') {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function formatVND(amount) {
+  return new Intl.NumberFormat('vi-VN').format(Number(amount) || 0) + 'đ';
+}
+
+function formatDateVN(isoDate) {
+  if (!isoDate) return '';
+  const parts = isoDate.split('-');
+  if (parts.length === 3) return `${parts[2]}/${parts[1]}/${parts[0]}`;
+  return isoDate;
+}
+
+function getAllPlaces() {
+  return [...state.userPlaces, ...PLACES];
+}
+
+function getCategoryMeta(catId) {
+  const base = CATEGORIES.find((c) => c.id === catId) || CATEGORIES[0];
+  return {
+    ...base,
+    label: state.lang === 'en' ? CATEGORY_LABELS_EN[base.id] || base.label : base.label,
+  };
+}
+
+function t(key, ...args) {
+  const dict = UI_STRINGS[state.lang] || UI_STRINGS.vi;
+  const val = dict[key] ?? UI_STRINGS.vi[key];
+  return typeof val === 'function' ? val(...args) : val;
+}
+
+function getLocalizedPlace(place) {
+  if (!place || state.lang !== 'en') return place;
+  const en = PLACE_EN[place.id];
+  if (!en) return place;
+  return {
+    ...place,
+    subtitle: en.subtitle || place.subtitle,
+    bestTime: en.bestTime || place.bestTime,
+    localTip: en.localTip || place.localTip,
+    description: en.description || place.description,
+  };
+}
+
+function getAreaLabel(areaObj) {
+  return state.lang === 'en' ? AREA_LABELS_EN[areaObj.id] || areaObj.label : areaObj.label;
+}
+
+function getTimeSlotLabel(slotObj) {
+  return state.lang === 'en' ? TIME_SLOT_LABELS_EN[slotObj.id] || slotObj.label : slotObj.label;
+}
+
+function applyLanguageUI() {
+  document.documentElement.lang = state.lang;
+  document.querySelectorAll('.lang-btn').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.lang === state.lang);
+  });
+
+  const setText = (selector, text) => {
+    const el = document.querySelector(selector);
+    if (el && typeof text === 'string') el.textContent = text;
+  };
+  const setHtml = (selector, html) => {
+    const el = document.querySelector(selector);
+    if (el && typeof html === 'string') el.innerHTML = html;
+  };
+
+  setText('.brand-sub', t('brandSub'));
+  setText('.nav-btn[data-tab="explore"] span', t('navExplore'));
+  setText('.nav-btn[data-tab="map"] span', t('navMap'));
+  setText('.nav-btn[data-tab="planner"] span', t('navPlanner'));
+  setText('.nav-btn[data-tab="journal"] span', t('navJournal'));
+  setText('.mobile-nav-btn[data-tab="explore"] span', t('navExplore'));
+  setText('.mobile-nav-btn[data-tab="map"] span', t('navMap'));
+  setText('.mobile-nav-btn[data-tab="planner"] span', t('navPlanner'));
+  setText('.mobile-nav-btn[data-tab="journal"] span', t('navJournalShort'));
+  setText('#topbar-contribute-label', t('btnContribute'));
+  setText('#install-pwa-label', state.lang === 'en' ? 'Install' : 'Cài app');
+
+  setText('.hero-eyebrow', t('heroEyebrow'));
+  setHtml('.hero h1', t('heroTitleHtml'));
+  setText('.hero-lead', t('heroLead'));
+  setText('#hero-cta-planner', t('heroPlannerBtn'));
+  setText('#hero-cta-contribute', t('heroContributeBtn'));
+
+  const heroStatSpans = document.querySelectorAll('.hero-stat span');
+  if (heroStatSpans[0]) heroStatSpans[0].textContent = t('statPlaces');
+  if (heroStatSpans[1]) heroStatSpans[1].textContent = t('statReviews');
+  if (heroStatSpans[2]) heroStatSpans[2].textContent = t('statTemplates');
+
+  const searchInput = document.getElementById('search-input');
+  if (searchInput) searchInput.placeholder = t('searchPlaceholder');
+
+  const sortSelect = document.getElementById('sort-select');
+  if (sortSelect && sortSelect.options.length >= 4) {
+    sortSelect.options[0].textContent = t('sortFeatured');
+    sortSelect.options[1].textContent = t('sortRating');
+    sortSelect.options[2].textContent = t('sortPriceAsc');
+    sortSelect.options[3].textContent = t('sortPriceDesc');
+  }
+
+  setText('.time-slot-bar .filter-row-label', t('timeSlotLabel'));
+  setText('#reset-filters-btn', t('clearFilters'));
+  setText('#inline-contribute-btn', t('addYourSpot'));
+
+  // Map
+  setText('#view-map .section-eyebrow', t('mapEyebrow'));
+  setText('#view-map h2', t('mapHeading'));
+  setText('#map-fit-all', t('mapFitAll'));
+  const mapAreaSel = document.getElementById('map-area-select');
+  if (mapAreaSel && mapAreaSel.options.length >= 3) {
+    mapAreaSel.options[0].textContent = t('mapAllAreas');
+    mapAreaSel.options[1].textContent = t('mapOnlyDanang');
+    mapAreaSel.options[2].textContent = t('mapOnlyHoian');
+  }
+
+  // Planner
+  setText('#view-planner .section-eyebrow', t('plannerEyebrow'));
+  setText('#view-planner h2', t('plannerHeading'));
+  setText('#planner-share-link-label', t('btnShareLink'));
+  setText('#planner-print-label', t('btnPrintPdf'));
+  setText('#planner-copy-btn', t('btnCopyText'));
+  setText('#planner-export-json-btn', t('btnExportJson'));
+  setText('#planner-import-label', t('btnImportJson'));
+
+  setText('#smart-title', t('smartTitle'));
+  setText('#smart-subtitle', t('smartSubtitle'));
+  setText('#smart-days-label', t('smartDaysLabel'));
+  setText('#smart-budget-label', t('smartBudgetLabel'));
+  setText('#smart-area-label', t('smartAreaLabel'));
+  setText('#smart-pace-label', t('smartPaceLabel'));
+  setText('#smart-vibe-label', t('smartVibeLabel'));
+  setText('#smart-generate-btn', t('smartGenerateBtn'));
+  setText('#vibe-food-label', t('vibeFood'));
+  setText('#vibe-seafood-label', t('vibeSeafoodCafe'));
+  setText('#vibe-heritage-label', t('vibeHeritage'));
+  setText('#vibe-nature-label', t('vibeNature'));
+
+  const smartBudget = document.getElementById('smart-budget');
+  if (smartBudget && smartBudget.options.length >= 3) {
+    smartBudget.options[0].textContent = t('budgetLow');
+    smartBudget.options[1].textContent = t('budgetMid');
+    smartBudget.options[2].textContent = t('budgetHigh');
+  }
+  const smartPace = document.getElementById('smart-pace');
+  if (smartPace && smartPace.options.length >= 2) {
+    smartPace.options[0].textContent = t('paceRelax');
+    smartPace.options[1].textContent = t('paceActive');
+  }
+  const smartArea = document.getElementById('smart-area');
+  if (smartArea && smartArea.options.length >= 3) {
+    smartArea.options[0].textContent = state.lang === 'en' ? 'Da Nang & Hoi An' : 'Đà Nẵng & Hội An';
+    smartArea.options[1].textContent = state.lang === 'en' ? 'Da Nang only' : 'Chỉ Đà Nẵng';
+    smartArea.options[2].textContent = state.lang === 'en' ? 'Hoi An only' : 'Chỉ Hội An';
+  }
+  const smartDays = document.getElementById('smart-days');
+  if (smartDays) {
+    [...smartDays.options].forEach((opt) => {
+      opt.textContent = `${opt.value} ${t('daysUnit')}`;
+    });
+  }
+
+  setText('.template-strip-head strong', t('tplHead'));
+  setText('.template-hint', t('tplHint'));
+
+  const sumLabels = document.querySelectorAll('.summary-label');
+  if (sumLabels[0]) sumLabels[0].textContent = t('sumDays');
+  if (sumLabels[1]) sumLabels[1].textContent = t('sumStops');
+  if (sumLabels[2]) sumLabels[2].textContent = t('sumDayCost');
+  if (sumLabels[3]) sumLabels[3].textContent = t('sumTotalCost');
+
+  setText('#add-day-btn', t('btnAddDay'));
+  setText('#open-add-stop-btn', t('btnAddStop'));
+  setText('#delete-day-btn', t('btnDeleteDay'));
+
+  // Personal
+  setText('#view-journal .section-eyebrow', t('personalEyebrow'));
+  setText('#view-journal h2', t('personalHeading'));
+  const favSubBtn = document.querySelector('[data-subtab="favorites"]');
+  const diarySubBtn = document.querySelector('[data-subtab="diary"]');
+  if (favSubBtn) favSubBtn.innerHTML = `${t('subtabFav')} (<span id="fav-count-inline">${state.favorites.length}</span>)`;
+  if (diarySubBtn) diarySubBtn.innerHTML = `${t('subtabDiary')} (<span id="diary-count-inline">${state.journal.length}</span>)`;
+  setText('#favorites-empty h3', t('favEmptyTitle'));
+  setText('#favorites-empty p', t('favEmptyDesc'));
+  setText('#favorites-empty button', t('favEmptyCta'));
+  setText('#journal-form h3', t('diaryFormTitle'));
+  setText('#journal-form .form-hint', t('diaryFormHint'));
+  setText('#journal-form button[type="submit"]', t('diarySubmitBtn'));
+
+  // Cloud modal
+  setText('#cloud-eyebrow', t('cloudEyebrow'));
+  setText('#cloud-modal-title', t('cloudTitle'));
+  setText('#cloud-intro', t('cloudIntro'));
+  setText('#cloud-save-btn', t('cloudSaveBtn'));
+  setText('#cloud-disconnect-btn', t('cloudDisconnectBtn'));
+  setText('#cloud-copy-sql-btn', t('cloudCopySqlBtn'));
+
+  updateSyncBadge();
+  renderPlannerTemplates();
+  refreshAllViews();
+}
+
+function getPlaceById(id) {
+  return getAllPlaces().find((p) => p.id === id);
+}
+
+function getGoogleMapsUrl(place) {
+  if (!place?.coords) return 'https://www.google.com/maps';
+  const [lat, lng] = place.coords;
+  return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${lat},${lng}`)}`;
+}
+
+function getMergedReviews(place) {
+  const extra = state.userReviews[place.id] || [];
+  return [...extra, ...(place.reviews || [])];
+}
+
+function getPlaceStats(place) {
+  const extra = state.userReviews[place.id] || [];
+  const baseCount = place.reviewCount || 0;
+  const baseRating = place.rating || 5;
+  if (extra.length === 0) {
+    return { rating: baseRating, count: baseCount };
+  }
+  const baseSum = baseRating * baseCount;
+  const extraSum = extra.reduce((acc, r) => acc + Number(r.rating), 0);
+  const count = baseCount + extra.length;
+  return {
+    rating: Number(((baseSum + extraSum) / Math.max(1, count)).toFixed(1)),
+    count,
+  };
+}
+
+function showToast(message) {
+  const container = document.getElementById('toast-container');
+  const el = document.createElement('div');
+  el.className = 'toast';
+  el.textContent = message;
+  container.appendChild(el);
+  setTimeout(() => {
+    el.style.opacity = '0';
+    el.style.transform = 'translateY(6px)';
+    el.style.transition = 'all 0.25s ease';
+    setTimeout(() => el.remove(), 260);
+  }, 2700);
+}
+
+/* ==================== SHARED BACKEND SYNC (SUPABASE / SQLITE / LOCAL) ==================== */
+function updateSyncBadge() {
+  const pill = document.getElementById('sync-status-pill');
+  const text = document.getElementById('sync-status-text');
+  if (!pill || !text) return;
+
+  if (state.backendMode === 'supabase') {
+    pill.classList.add('is-online');
+    text.textContent = t('syncSupabase');
+  } else if (state.backendMode === 'sqlite') {
+    pill.classList.add('is-online');
+    text.textContent = t('syncSqlite');
+  } else {
+    pill.classList.remove('is-online');
+    text.textContent = t('syncLocal');
+  }
+}
+
+async function initSharedBackend() {
+  if (isSupabaseConfigured()) {
+    try {
+      const [remotePlaces, remoteReviews] = await Promise.all([sbListPlaces(), sbListReviews()]);
+      state.backendMode = 'supabase';
+      state.userPlaces = remotePlaces;
+      state.userReviews = remoteReviews;
+      saveJSON(STORAGE_KEYS.userPlaces, state.userPlaces);
+      saveJSON(STORAGE_KEYS.reviews, state.userReviews);
+      updateSyncBadge();
+      refreshAllViews();
+      return;
+    } catch {
+      // Fall through to SQLite or localStorage
+    }
+  }
+
+  try {
+    const health = await fetch('/api/health', { cache: 'no-store' });
+    if (health.ok) {
+      const info = await health.json();
+      if (info?.ok) {
+        state.backendMode = 'sqlite';
+        const [placesRes, reviewsRes] = await Promise.all([
+          fetch('/api/places', { cache: 'no-store' }),
+          fetch('/api/reviews', { cache: 'no-store' }),
+        ]);
+        if (placesRes.ok) {
+          const data = await placesRes.json();
+          if (Array.isArray(data.places)) {
+            state.userPlaces = data.places;
+            saveJSON(STORAGE_KEYS.userPlaces, state.userPlaces);
+          }
+        }
+        if (reviewsRes.ok) {
+          const rdata = await reviewsRes.json();
+          if (rdata.reviews && typeof rdata.reviews === 'object') {
+            state.userReviews = rdata.reviews;
+            saveJSON(STORAGE_KEYS.reviews, state.userReviews);
+          }
+        }
+        updateSyncBadge();
+        refreshAllViews();
+        return;
+      }
+    }
+  } catch {
+    // Running statically without Python API server
+  }
+
+  state.backendMode = 'local';
+  updateSyncBadge();
+}
+
+async function persistNewPlace(placePayload) {
+  if (state.backendMode === 'supabase') {
+    return await sbCreatePlace(placePayload);
+  }
+  if (state.backendMode === 'sqlite') {
+    const res = await fetch('/api/places', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(placePayload),
+    });
+    if (!res.ok) throw new Error('Failed to save to SQLite');
+    const data = await res.json();
+    return data.place;
+  }
+  return placePayload;
+}
+
+async function persistDeletePlace(placeId) {
+  if (state.backendMode === 'supabase') {
+    await sbDeletePlace(placeId);
+    return;
+  }
+  if (state.backendMode === 'sqlite') {
+    await fetch(`/api/places/${encodeURIComponent(placeId)}`, { method: 'DELETE' });
+  }
+}
+
+async function persistNewReview(placeId, reviewObj) {
+  if (state.backendMode === 'supabase') {
+    return await sbCreateReview({ ...reviewObj, placeId });
+  }
+  if (state.backendMode === 'sqlite') {
+    const res = await fetch('/api/reviews', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...reviewObj, placeId }),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      return data.review;
+    }
+  }
+  return reviewObj;
+}
+
+/* ==================== THEME (DARK MODE) ==================== */
+function applyTheme(theme) {
+  state.theme = theme === 'dark' ? 'dark' : 'light';
+  document.body.classList.toggle('dark-theme', state.theme === 'dark');
+  const moonIcon = document.querySelector('.icon-moon');
+  const sunIcon = document.querySelector('.icon-sun');
+  if (moonIcon && sunIcon) {
+    moonIcon.classList.toggle('hidden', state.theme === 'dark');
+    sunIcon.classList.toggle('hidden', state.theme !== 'dark');
+  }
+  try {
+    localStorage.setItem(STORAGE_KEYS.theme, state.theme);
+  } catch {}
+}
+
+/* ==================== NAVIGATION ==================== */
+function switchTab(tabName) {
+  state.activeTab = tabName;
+
+  document.querySelectorAll('.view-section').forEach((sec) => {
+    sec.classList.toggle('active', sec.id === `view-${tabName}`);
+  });
+
+  document.querySelectorAll('[data-tab]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.tab === tabName);
+  });
+
+  window.scrollTo({ top: 0, behavior: 'instant' });
+
+  if (tabName === 'map') {
+    initMapIfNeeded();
+    renderMapRouteSelector();
+    renderMapContent();
+    setTimeout(() => {
+      if (leafletMap) leafletMap.invalidateSize();
+    }, 120);
+  } else if (tabName === 'planner') {
+    renderPlanner();
+  } else if (tabName === 'journal') {
+    renderPersonalSection();
+  }
+}
+
+function updateGlobalBadges() {
+  const allPlaces = getAllPlaces();
+  const totalStops = state.trip.reduce((sum, d) => sum + d.items.length, 0);
+  document.getElementById('badge-planner').textContent = totalStops;
+  document.getElementById('badge-favorites').textContent = state.favorites.length;
+
+  const totalReviews = allPlaces.reduce((sum, p) => sum + getPlaceStats(p).count, 0);
+  document.getElementById('stat-places').textContent = allPlaces.length;
+  document.getElementById('stat-reviews').textContent = totalReviews.toLocaleString('vi-VN') + '+';
+  const heroExploreBtn = document.getElementById('hero-cta-explore');
+  if (heroExploreBtn) heroExploreBtn.textContent = t('heroExploreBtn', allPlaces.length);
+}
+
+/* ==================== EXPLORE VIEW ==================== */
+function renderExploreFilters() {
+  const areaWrap = document.getElementById('area-filter');
+  areaWrap.innerHTML = AREAS.map(
+    (a) =>
+      `<button class="area-btn ${state.area === a.id ? 'active' : ''}" data-area="${a.id}">${getAreaLabel(a)}</button>`
+  ).join('');
+
+  const catWrap = document.getElementById('category-filter');
+  catWrap.innerHTML = CATEGORIES.map((c) => {
+    const label = state.lang === 'en' ? CATEGORY_LABELS_EN[c.id] || c.label : c.label;
+    return `
+      <button class="cat-pill ${state.category === c.id ? 'active' : ''}" data-cat="${c.id}">
+        <span class="cat-dot" style="background:${c.color}"></span>
+        ${label}
+      </button>
+    `;
+  }).join('');
+
+  const timeWrap = document.getElementById('time-filter');
+  timeWrap.innerHTML = TIME_SLOTS.map(
+    (slot) =>
+      `<button class="time-pill ${state.timeSlot === slot.id ? 'active' : ''}" data-slot="${slot.id}">${getTimeSlotLabel(slot)}</button>`
+  ).join('');
+
+  areaWrap.querySelectorAll('.area-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.area = btn.dataset.area;
+      renderExploreFilters();
+      renderPlacesGrid();
+    });
+  });
+
+  catWrap.querySelectorAll('.cat-pill').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.category = btn.dataset.cat;
+      renderExploreFilters();
+      renderPlacesGrid();
+    });
+  });
+
+  timeWrap.querySelectorAll('.time-pill').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.timeSlot = btn.dataset.slot;
+      renderExploreFilters();
+      renderPlacesGrid();
+    });
+  });
+}
+
+function getFilteredPlaces() {
+  const query = normalizeText(state.search.trim());
+  let list = getAllPlaces().filter((p) => {
+    if (state.area !== 'all' && p.area !== state.area) return false;
+    if (state.category !== 'all' && p.category !== state.category) return false;
+    if (state.timeSlot !== 'all' && !(p.timeSlots || []).includes(state.timeSlot)) return false;
+    if (query) {
+      const haystack = normalizeText(
+        [p.name, p.subtitle, p.areaLabel, p.address, p.description, ...(p.tags || []), ...(p.mustTry || [])].join(' ')
+      );
+      if (!haystack.includes(query)) return false;
+    }
+    return true;
+  });
+
+  if (state.sort === 'rating') {
+    list = [...list].sort((a, b) => getPlaceStats(b).rating - getPlaceStats(a).rating);
+  } else if (state.sort === 'price-asc') {
+    list = [...list].sort((a, b) => a.avgCost - b.avgCost);
+  } else if (state.sort === 'price-desc') {
+    list = [...list].sort((a, b) => b.avgCost - a.avgCost);
+  }
+  return list;
+}
+
+function buildPlaceCardHTML(rawPlace) {
+  const place = getLocalizedPlace(rawPlace);
+  const cat = getCategoryMeta(place.category);
+  const stats = getPlaceStats(place);
+  const isFav = state.favorites.includes(place.id);
+  const fallbackImg = DEFAULT_CATEGORY_IMAGES[place.category] || 'images/hero-hoian.jpg';
+
+  return `
+    <article class="place-card" data-place-id="${place.id}">
+      <div class="card-media" data-open-detail="${place.id}">
+        <img src="${place.image}" alt="${escapeHTML(place.name)}" loading="lazy" onerror="this.onerror=null;this.src='${fallbackImg}';" />
+        <div class="card-top-badges">
+          <div class="badge-group-left">
+            <span class="badge-pill">
+              <span class="cat-dot" style="background:${cat.color}"></span>
+              ${cat.label}
+            </span>
+            ${
+              place.isUserContributed
+                ? `<span class="badge-pill badge-user-added">${place.isCommunityShared ? t('badgeCommunity') : t('badgeUserAdded')}</span>`
+                : ''
+            }
+          </div>
+          <button class="fav-icon-btn ${isFav ? 'is-fav' : ''}" data-toggle-fav="${place.id}" title="${isFav ? 'Bỏ yêu thích' : 'Lưu yêu thích'}" aria-label="Favorite">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1">
+              <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>
+            </svg>
+          </button>
+        </div>
+        <span class="card-area-tag">${escapeHTML(place.areaLabel)}</span>
+      </div>
+
+      <div class="card-body">
+        <div class="card-header-line">
+          <h3 class="card-title" data-open-detail="${place.id}">${escapeHTML(place.name)}</h3>
+          <span class="rating-chip">★ ${stats.rating} <small>(${stats.count})</small></span>
+        </div>
+        <p class="card-subtitle">${escapeHTML(place.subtitle)}</p>
+
+        <div class="card-tags">
+          ${(place.tags || []).map((tag) => `<span class="soft-tag">${escapeHTML(tag)}</span>`).join('')}
+        </div>
+
+        <div class="card-footer">
+          <div class="card-price">
+            ${escapeHTML(place.priceRange)}
+            <span>${t('bestTimePrefix')}: ${escapeHTML(place.bestTime)}</span>
+          </div>
+          <div class="card-actions">
+            <button class="btn btn-outline btn-sm" data-open-detail="${place.id}">${t('btnDetail')}</button>
+            <button class="btn btn-primary btn-sm" data-quick-add-trip="${place.id}">${t('btnAddTripShort')}</button>
+          </div>
+        </div>
+      </div>
+    </article>
+  `;
+}
+
+function attachCardInteractions(container) {
+  container.querySelectorAll('[data-open-detail]').forEach((el) => {
+    el.addEventListener('click', (e) => {
+      if (e.target.closest('[data-toggle-fav]')) return;
+      openPlaceModal(el.dataset.openDetail);
+    });
+  });
+
+  container.querySelectorAll('[data-toggle-fav]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      toggleFavorite(btn.dataset.toggleFav);
+    });
+  });
+
+  container.querySelectorAll('[data-quick-add-trip]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      openAddTripModal(btn.dataset.quickAddTrip);
+    });
+  });
+}
+
+function renderPlacesGrid() {
+  const list = getFilteredPlaces();
+  const grid = document.getElementById('places-grid');
+  const resultsCount = document.getElementById('results-count');
+  const resetBtn = document.getElementById('reset-filters-btn');
+
+  const isFiltered =
+    state.search.trim() !== '' || state.area !== 'all' || state.category !== 'all' || state.timeSlot !== 'all';
+  resetBtn.classList.toggle('hidden', !isFiltered);
+  resultsCount.innerHTML = t('showingCount', list.length, getAllPlaces().length);
+
+  if (list.length === 0) {
+    grid.innerHTML = `
+      <div class="empty-state" style="grid-column: 1 / -1;">
+        <h3>Không tìm thấy địa điểm phù hợp</h3>
+        <p>Thử đổi từ khóa, khung giờ hoặc tự đóng góp quán ruột của riêng bạn nhé.</p>
+        <div style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap;">
+          <button class="btn btn-primary" id="inline-reset-filters">Hiển thị tất cả địa điểm</button>
+          <button class="btn btn-outline" id="empty-contribute-btn">+ Đóng góp địa điểm mới</button>
+        </div>
+      </div>
+    `;
+    document.getElementById('inline-reset-filters')?.addEventListener('click', resetExploreFilters);
+    document.getElementById('empty-contribute-btn')?.addEventListener('click', openContributeModal);
+    return;
+  }
+
+  grid.innerHTML = list.map(buildPlaceCardHTML).join('');
+  attachCardInteractions(grid);
+}
+
+function resetExploreFilters() {
+  state.search = '';
+  state.area = 'all';
+  state.category = 'all';
+  state.timeSlot = 'all';
+  state.sort = 'featured';
+  document.getElementById('search-input').value = '';
+  document.getElementById('search-clear').classList.add('hidden');
+  document.getElementById('sort-select').value = 'featured';
+  renderExploreFilters();
+  renderPlacesGrid();
+}
+
+/* ==================== FAVORITES LOGIC ==================== */
+function toggleFavorite(placeId) {
+  const place = getPlaceById(placeId);
+  if (!place) return;
+  const idx = state.favorites.indexOf(placeId);
+  if (idx >= 0) {
+    state.favorites.splice(idx, 1);
+    showToast(`Đã bỏ lưu "${place.name}"`);
+  } else {
+    state.favorites.unshift(placeId);
+    showToast(`Đã lưu "${place.name}" vào Yêu thích`);
+  }
+  saveJSON(STORAGE_KEYS.favorites, state.favorites);
+  updateGlobalBadges();
+  renderPlacesGrid();
+  if (state.activeTab === 'journal') renderPersonalSection();
+}
+
+/* ==================== PLACE DETAIL & REVIEW MODAL ==================== */
+function openPlaceModal(placeId) {
+  const rawPlace = getPlaceById(placeId);
+  if (!rawPlace) return;
+  const place = getLocalizedPlace(rawPlace);
+
+  const cat = getCategoryMeta(place.category);
+  const stats = getPlaceStats(place);
+  const isFav = state.favorites.includes(place.id);
+  const reviews = getMergedReviews(place);
+  const fallbackImg = DEFAULT_CATEGORY_IMAGES[place.category] || 'images/hero-hoian.jpg';
+  const gmapsUrl = getGoogleMapsUrl(place);
+
+  const modal = document.getElementById('place-modal');
+  const body = document.getElementById('place-modal-body');
+
+  body.innerHTML = `
+    <div class="detail-hero">
+      <img src="${place.image}" alt="${escapeHTML(place.name)}" onerror="this.onerror=null;this.src='${fallbackImg}';" />
+      <div class="detail-hero-gradient"></div>
+      <div class="detail-hero-caption">
+        <span class="badge-pill">
+          <span class="cat-dot" style="background:${cat.color}"></span>
+          ${cat.label} · ${escapeHTML(place.areaLabel)}
+        </span>
+        <h2 id="modal-place-title">${escapeHTML(place.name)}</h2>
+        <div>★ ${stats.rating} (${stats.count}) · ${escapeHTML(place.priceRange)}</div>
+      </div>
+    </div>
+
+    <div class="detail-content">
+      <div class="detail-action-row">
+        <button class="btn btn-primary btn-sm" id="modal-add-trip-btn">${t('btnAddToTrip')}</button>
+        <a class="btn btn-teal btn-sm" href="${gmapsUrl}" target="_blank" rel="noopener noreferrer">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>
+          ${t('btnDirectionsGmaps')}
+        </a>
+        <button class="btn btn-outline btn-sm" id="modal-fav-btn">${isFav ? t('btnSaved') : t('btnSaveFav')}</button>
+        <button class="btn btn-outline btn-sm" id="modal-view-map-btn">${t('btnViewOnMap')}</button>
+        ${
+          place.isUserContributed
+            ? `<button class="btn btn-danger-ghost btn-sm" id="modal-delete-user-place">${t('btnDeleteUserPlace')}</button>`
+            : ''
+        }
+      </div>
+
+      <p style="margin:0 0 18px; font-size:0.95rem;">${escapeHTML(place.description)}</p>
+      ${
+        place.contributor
+          ? `<p style="margin:-10px 0 16px; font-size:0.82rem; color:var(--teal); font-weight:600;">${t('proposedBy')}: ${escapeHTML(place.contributor)}</p>`
+          : ''
+      }
+
+      <div class="detail-info-grid">
+        <div class="detail-info-item">
+          <strong>${t('infoAddress')}</strong>
+          ${escapeHTML(place.address)}
+        </div>
+        <div class="detail-info-item">
+          <strong>${t('infoHours')}</strong>
+          ${escapeHTML(place.openHours)}
+        </div>
+        <div class="detail-info-item">
+          <strong>${t('infoBestTime')}</strong>
+          ${escapeHTML(place.bestTime)}
+        </div>
+        <div class="detail-info-item">
+          <strong>${t('infoCost')}</strong>
+          ${escapeHTML(place.priceRange)}
+        </div>
+      </div>
+
+      ${
+        place.mustTry?.length
+          ? `
+        <div>
+          <strong style="font-size:0.9rem;">${t('mustTryTitle')}</strong>
+          <div class="must-try-list">
+            ${place.mustTry.map((m) => `<span class="must-try-chip">${escapeHTML(m)}</span>`).join('')}
+          </div>
+        </div>
+      `
+          : ''
+      }
+
+      ${
+        place.localTip
+          ? `
+        <div class="local-tip-box">
+          <strong>${t('localTipTitle')}</strong>
+          ${escapeHTML(place.localTip)}
+        </div>
+      `
+          : ''
+      }
+
+      <div class="reviews-section">
+        <h3>${t('reviewsTitle', reviews.length)}</h3>
+        <div id="modal-reviews-list">
+          ${
+            reviews.length
+              ? reviews
+                  .map(
+                    (r) => `
+                  <div class="review-card">
+                    <div class="review-head">
+                      <strong>${escapeHTML(r.author)} <span style="font-weight:400; color:var(--ink-soft);">· ${escapeHTML(r.date)}</span></strong>
+                      <span class="review-stars">${'★'.repeat(r.rating)}${'☆'.repeat(5 - r.rating)}</span>
+                    </div>
+                    <p style="margin:0; font-size:0.88rem;">${escapeHTML(r.text)}</p>
+                  </div>
+                `
+                  )
+                  .join('')
+              : `<p style="font-size:0.86rem; color:var(--ink-muted);">${t('noReviewsYet')}</p>`
+          }
+        </div>
+
+        <form class="review-form" id="modal-review-form">
+          <h4>${t('writeReviewTitle')}</h4>
+          <div class="star-picker" id="review-star-picker">
+            ${[1, 2, 3, 4, 5]
+              .map((n) => `<button type="button" class="star-btn active" data-star="${n}" aria-label="${n} stars">★</button>`)
+              .join('')}
+          </div>
+          <div class="form-row-2">
+            <div class="form-group">
+              <label for="rev-author">${t('revAuthorLabel')}</label>
+              <input type="text" id="rev-author" required placeholder="Vd: Minh Anh" />
+            </div>
+            <div class="form-group">
+              <label for="rev-text">${t('revTextLabel')}</label>
+              <input type="text" id="rev-text" required placeholder="..." />
+            </div>
+          </div>
+          <button type="submit" class="btn btn-primary btn-sm">${t('revSubmitBtn')}</button>
+        </form>
+      </div>
+    </div>
+  `;
+
+  modal.classList.remove('hidden');
+  document.body.style.overflow = 'hidden';
+
+  document.getElementById('modal-add-trip-btn').addEventListener('click', () => {
+    closePlaceModal();
+    openAddTripModal(place.id);
+  });
+
+  document.getElementById('modal-fav-btn').addEventListener('click', () => {
+    toggleFavorite(place.id);
+    openPlaceModal(place.id);
+  });
+
+  document.getElementById('modal-view-map-btn').addEventListener('click', () => {
+    closePlaceModal();
+    state.mapRouteDay = null;
+    state.mapArea = 'all';
+    state.mapCategory = 'all';
+    state.selectedMapPlaceId = place.id;
+    switchTab('map');
+    setTimeout(() => focusPlaceOnMap(place.id), 180);
+  });
+
+  document.getElementById('modal-delete-user-place')?.addEventListener('click', async () => {
+    try {
+      await persistDeletePlace(place.id);
+    } catch {
+      // Still clean up local state
+    }
+    state.userPlaces = state.userPlaces.filter((p) => p.id !== place.id);
+    state.favorites = state.favorites.filter((fid) => fid !== place.id);
+    state.trip.forEach((d) => {
+      d.items = d.items.filter((it) => it.placeId !== place.id);
+    });
+    saveJSON(STORAGE_KEYS.userPlaces, state.userPlaces);
+    saveJSON(STORAGE_KEYS.favorites, state.favorites);
+    saveJSON(STORAGE_KEYS.trip, state.trip);
+    closePlaceModal();
+    refreshAllViews();
+    showToast(`Đã xóa địa điểm "${place.name}"`);
+  });
+
+  let selectedStars = 5;
+  const starBtns = body.querySelectorAll('.star-btn');
+  starBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      selectedStars = Number(btn.dataset.star);
+      starBtns.forEach((b) => b.classList.toggle('active', Number(b.dataset.star) <= selectedStars));
+    });
+  });
+
+  document.getElementById('modal-review-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const author = document.getElementById('rev-author').value.trim();
+    const text = document.getElementById('rev-text').value.trim();
+    if (!author || !text) return;
+
+    const today = new Date();
+    const dateStr = `${String(today.getDate()).padStart(2, '0')}/${String(today.getMonth() + 1).padStart(2, '0')}/${today.getFullYear()}`;
+    const draftRev = {
+      id: 'ur-' + Date.now(),
+      author,
+      date: dateStr,
+      rating: selectedStars,
+      text,
+      helpful: 0,
+    };
+
+    let savedRev = draftRev;
+    try {
+      savedRev = await persistNewReview(place.id, draftRev);
+    } catch {
+      // Fallback to local
+    }
+
+    if (!state.userReviews[place.id]) state.userReviews[place.id] = [];
+    state.userReviews[place.id].unshift(savedRev);
+    saveJSON(STORAGE_KEYS.reviews, state.userReviews);
+    updateGlobalBadges();
+    renderPlacesGrid();
+    showToast(
+      state.backendMode !== 'local'
+        ? 'Đã đăng đánh giá lên kho dữ liệu cộng đồng!'
+        : 'Cảm ơn bạn đã gửi đánh giá!'
+    );
+    openPlaceModal(place.id);
+  });
+}
+
+function closePlaceModal() {
+  document.getElementById('place-modal').classList.add('hidden');
+  document.body.style.overflow = '';
+}
+
+/* ==================== CONTRIBUTE NEW PLACE MODAL + MINI-MAP PICKER ==================== */
+function setPickerCoords(lat, lng, panMap = true) {
+  const latFixed = Number(lat).toFixed(5);
+  const lngFixed = Number(lng).toFixed(5);
+  document.getElementById('cp-lat').value = latFixed;
+  document.getElementById('cp-lng').value = lngFixed;
+  const display = document.getElementById('cp-coords-display');
+  if (display) display.textContent = `${latFixed}, ${lngFixed}`;
+
+  if (pickerMarker) {
+    pickerMarker.setLatLng([Number(latFixed), Number(lngFixed)]);
+  }
+  if (pickerMap && panMap) {
+    pickerMap.setView([Number(latFixed), Number(lngFixed)], Math.max(pickerMap.getZoom(), 13));
+  }
+}
+
+function initContributePickerMap() {
+  const container = document.getElementById('contribute-mini-map');
+  if (!container || typeof window.L === 'undefined') return;
+
+  const lat = Number(document.getElementById('cp-lat').value) || 16.0645;
+  const lng = Number(document.getElementById('cp-lng').value) || 108.2210;
+
+  if (!pickerMap) {
+    pickerMap = window.L.map('contribute-mini-map', {
+      center: [lat, lng],
+      zoom: 13,
+    });
+
+    window.L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap',
+      maxZoom: 19,
+    }).addTo(pickerMap);
+
+    const pinIcon = window.L.divIcon({
+      className: 'custom-pin-wrapper',
+      html: `<div class="custom-pin" style="background:#B84228"><span>+</span></div>`,
+      iconSize: [34, 34],
+      iconAnchor: [17, 34],
+    });
+
+    pickerMarker = window.L.marker([lat, lng], { draggable: true, icon: pinIcon }).addTo(pickerMap);
+
+    pickerMarker.on('dragend', () => {
+      const pos = pickerMarker.getLatLng();
+      setPickerCoords(pos.lat, pos.lng, false);
+    });
+
+    pickerMap.on('click', (ev) => {
+      setPickerCoords(ev.latlng.lat, ev.latlng.lng, false);
+    });
+  } else {
+    setPickerCoords(lat, lng, true);
+  }
+
+  setTimeout(() => pickerMap?.invalidateSize(), 160);
+}
+
+function openContributeModal() {
+  document.getElementById('contribute-modal').classList.remove('hidden');
+  document.body.style.overflow = 'hidden';
+  initContributePickerMap();
+}
+
+function closeContributeModal() {
+  document.getElementById('contribute-modal').classList.add('hidden');
+  document.body.style.overflow = '';
+}
+
+/* ==================== INTERACTIVE MAP (LEAFLET) ==================== */
+function initMapIfNeeded() {
+  if (leafletMap) return;
+  const mapEl = document.getElementById('leaflet-map');
+
+  if (typeof window.L === 'undefined') {
+    mapEl.innerHTML = `
+      <div class="empty-state" style="margin:30px;">
+        <h3>Bản đồ cần kết nối Internet để tải lớp bản đồ</h3>
+        <p>Bạn vẫn có thể xem toàn bộ tọa độ và danh sách điểm dừng ở cột bên trái.</p>
+      </div>
+    `;
+    return;
+  }
+
+  leafletMap = window.L.map('leaflet-map', {
+    center: [15.98, 108.25],
+    zoom: 11,
+    scrollWheelZoom: true,
+  });
+
+  window.L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '&copy; OpenStreetMap contributors',
+    maxZoom: 19,
+  }).addTo(leafletMap);
+
+  markerLayer = window.L.layerGroup().addTo(leafletMap);
+  routeLayer = window.L.layerGroup().addTo(leafletMap);
+
+  const catSelect = document.getElementById('map-category-select');
+  catSelect.innerHTML = CATEGORIES.map((c) => `<option value="${c.id}">${c.label}</option>`).join('');
+
+  const legend = document.getElementById('map-legend');
+  legend.innerHTML = CATEGORIES.filter((c) => c.id !== 'all')
+    .map(
+      (c) => `<span class="legend-item"><span class="cat-dot" style="background:${c.color}"></span>${c.label}</span>`
+    )
+    .join('');
+}
+
+function renderMapRouteSelector() {
+  const wrap = document.getElementById('map-route-selector');
+  const buttons = [
+    `<button class="map-route-pill ${state.mapRouteDay === null ? 'active' : ''}" data-map-route="all">${t('mapAllPlaces')}</button>`,
+    ...state.trip.map(
+      (d, idx) =>
+        `<button class="map-route-pill ${state.mapRouteDay === idx ? 'active' : ''}" data-map-route="${idx}">${t('mapRouteDay', d.day, d.items.length)}</button>`
+    ),
+  ];
+  wrap.innerHTML = buttons.join('');
+
+  wrap.querySelectorAll('[data-map-route]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const val = btn.dataset.mapRoute;
+      state.mapRouteDay = val === 'all' ? null : Number(val);
+      renderMapRouteSelector();
+      renderMapContent();
+    });
+  });
+}
+
+function getMapVisiblePlaces() {
+  if (state.mapRouteDay !== null) {
+    const dayObj = state.trip[state.mapRouteDay];
+    if (!dayObj) return [];
+    return dayObj.items
+      .map((item, idx) => {
+        const place = getPlaceById(item.placeId);
+        return place ? { place, order: idx + 1, time: item.time, note: item.note } : null;
+      })
+      .filter(Boolean);
+  }
+
+  return getAllPlaces()
+    .filter((p) => {
+      if (state.mapArea !== 'all' && p.area !== state.mapArea) return false;
+      if (state.mapCategory !== 'all' && p.category !== state.mapCategory) return false;
+      return true;
+    })
+    .map((place) => ({ place, order: null }));
+}
+
+function renderMapContent() {
+  const entries = getMapVisiblePlaces();
+  const sidebarList = document.getElementById('map-places-list');
+
+  if (entries.length === 0) {
+    sidebarList.innerHTML = `<p style="padding:18px; color:var(--ink-muted); font-size:0.86rem;">Không có địa điểm nào trong bộ lọc này.</p>`;
+  } else {
+    sidebarList.innerHTML = entries
+      .map(({ place, order, time }) => {
+        const cat = getCategoryMeta(place.category);
+        const stats = getPlaceStats(place);
+        const fallbackImg = DEFAULT_CATEGORY_IMAGES[place.category] || 'images/hero-hoian.jpg';
+        return `
+          <button class="map-list-item ${state.selectedMapPlaceId === place.id ? 'selected' : ''}" data-map-focus="${place.id}">
+            <img class="map-list-thumb" src="${place.image}" alt="${escapeHTML(place.name)}" onerror="this.onerror=null;this.src='${fallbackImg}';" />
+            <div class="map-list-info">
+              <h4>${order ? `${order}. ` : ''}${escapeHTML(place.name)}</h4>
+              <div class="map-list-meta">
+                ${time ? `<strong>${escapeHTML(time)}</strong> · ` : ''}★ ${stats.rating} · ${escapeHTML(place.areaLabel)}
+              </div>
+              <div class="map-list-meta" style="color:${cat.color}; font-weight:600; margin-top:3px;">${cat.label}</div>
+            </div>
+          </button>
+        `;
+      })
+      .join('');
+
+    sidebarList.querySelectorAll('[data-map-focus]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        focusPlaceOnMap(btn.dataset.mapFocus);
+      });
+    });
+  }
+
+  if (!leafletMap || !markerLayer || !routeLayer) return;
+
+  markerLayer.clearLayers();
+  routeLayer.clearLayers();
+  markerMap.clear();
+
+  const latLngs = [];
+
+  entries.forEach(({ place, order, time }) => {
+    const cat = getCategoryMeta(place.category);
+    const stats = getPlaceStats(place);
+    const pinColor = order ? '#146E64' : cat.color;
+    const pinLabel = order ? String(order) : '★';
+    const gmapsUrl = getGoogleMapsUrl(place);
+    const fallbackImg = DEFAULT_CATEGORY_IMAGES[place.category] || 'images/hero-hoian.jpg';
+
+    const icon = window.L.divIcon({
+      className: 'custom-pin-wrapper',
+      html: `<div class="custom-pin" style="background:${pinColor}"><span>${pinLabel}</span></div>`,
+      iconSize: [34, 34],
+      iconAnchor: [17, 34],
+      popupAnchor: [0, -32],
+    });
+
+    const marker = window.L.marker(place.coords, { icon });
+    const popupHTML = `
+      <div class="map-popup">
+        <img src="${place.image}" alt="${escapeHTML(place.name)}" onerror="this.onerror=null;this.src='${fallbackImg}';" />
+        <h4>${order ? `Điểm ${order}: ` : ''}${escapeHTML(place.name)}</h4>
+        <p>${time ? `Giờ dự kiến: <strong>${escapeHTML(time)}</strong><br/>` : ''}★ ${stats.rating} · ${escapeHTML(place.priceRange)}</p>
+        <div class="map-popup-actions">
+          <button class="btn btn-primary btn-sm" data-popup-detail="${place.id}">Chi tiết</button>
+          <a class="btn btn-teal btn-sm" href="${gmapsUrl}" target="_blank" rel="noopener noreferrer">Chỉ đường</a>
+          <button class="btn btn-outline btn-sm" data-popup-trip="${place.id}">+ Lịch</button>
+        </div>
+      </div>
+    `;
+
+    marker.bindPopup(popupHTML, { maxWidth: 270 });
+    marker.on('popupopen', (ev) => {
+      const node = ev.popup.getElement();
+      if (!node) return;
+      node.querySelector('[data-popup-detail]')?.addEventListener('click', () => openPlaceModal(place.id));
+      node.querySelector('[data-popup-trip]')?.addEventListener('click', () => openAddTripModal(place.id));
+    });
+
+    marker.addTo(markerLayer);
+    markerMap.set(place.id, marker);
+    latLngs.push(place.coords);
+  });
+
+  if (state.mapRouteDay !== null && latLngs.length >= 2) {
+    window.L.polyline(latLngs, {
+      color: '#146E64',
+      weight: 4,
+      opacity: 0.85,
+      dashArray: '8 8',
+    }).addTo(routeLayer);
+  }
+
+  if (latLngs.length > 0) {
+    const bounds = window.L.latLngBounds(latLngs);
+    leafletMap.fitBounds(bounds, { padding: [46, 46], maxZoom: 14 });
+  }
+}
+
+function focusPlaceOnMap(placeId) {
+  state.selectedMapPlaceId = placeId;
+  document.querySelectorAll('.map-list-item').forEach((item) => {
+    item.classList.toggle('selected', item.dataset.mapFocus === placeId);
+  });
+
+  const place = getPlaceById(placeId);
+  const marker = markerMap.get(placeId);
+  if (leafletMap && place && marker) {
+    leafletMap.flyTo(place.coords, 14, { duration: 0.7 });
+    marker.openPopup();
+  }
+}
+
+/* ==================== TRIP PLANNER & EXPORT ==================== */
+function saveTrip() {
+  saveJSON(STORAGE_KEYS.trip, state.trip);
+  updateGlobalBadges();
+}
+
+function renderPlannerTemplates() {
+  const wrap = document.getElementById('planner-templates');
+  wrap.innerHTML = Object.values(TRIP_TEMPLATES)
+    .map((tpl) => {
+      const label = state.lang === 'en' ? TEMPLATE_EN[tpl.id]?.label || tpl.label : tpl.label;
+      const desc = state.lang === 'en' ? TEMPLATE_EN[tpl.id]?.description || tpl.description : tpl.description;
+      return `
+      <button class="template-card-btn" data-apply-template="${tpl.id}">
+        <strong>${escapeHTML(label)}</strong>
+        <span>${escapeHTML(desc)}</span>
+      </button>
+    `;
+    })
+    .join('');
+
+  wrap.querySelectorAll('[data-apply-template]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const tpl = TRIP_TEMPLATES[btn.dataset.applyTemplate];
+      if (!tpl) return;
+      state.trip = structuredClone(tpl.days);
+      state.activeDayIndex = 0;
+      saveTrip();
+      renderPlanner();
+      const label = state.lang === 'en' ? TEMPLATE_EN[tpl.id]?.label || tpl.label : tpl.label;
+      showToast(state.lang === 'en' ? `Applied template "${label}"` : `Đã áp dụng mẫu "${label}"`);
+    });
+  });
+}
+
+/* ==================== SMART TRIP GENERATOR ==================== */
+function generateSmartItinerary({ daysCount, dailyBudget, areaFocus, pace, vibes }) {
+  const all = getAllPlaces();
+  const stopsPerDay = pace === 'relax' ? 4 : 6;
+
+  // Map selected vibe chips to categories
+  const preferredCats = new Set();
+  if (vibes.includes('dac-san')) preferredCats.add('dac-san');
+  if (vibes.includes('seafood-cafe')) {
+    preferredCats.add('hai-san');
+    preferredCats.add('cafe');
+  }
+  if (vibes.includes('tham-quan')) preferredCats.add('tham-quan');
+  if (vibes.includes('bien-thien-nhien')) preferredCats.add('bien-thien-nhien');
+
+  const slotSchedule =
+    pace === 'relax'
+      ? [
+          { slot: 'sang', time: '08:00' },
+          { slot: 'trua', time: '12:00' },
+          { slot: 'chieu', time: '16:00' },
+          { slot: 'toi', time: '19:00' },
+        ]
+      : [
+          { slot: 'sang', time: '07:00' },
+          { slot: 'sang', time: '09:30' },
+          { slot: 'trua', time: '12:00' },
+          { slot: 'chieu', time: '15:30' },
+          { slot: 'chieu', time: '17:15' },
+          { slot: 'toi', time: '19:30' },
+        ];
+
+  const usedIds = new Set();
+  const days = [];
+
+  for (let d = 1; d <= daysCount; d++) {
+    // Cluster geographically by day so travelers don't zigzag between Da Nang & Hoi An
+    let dayArea = areaFocus;
+    if (areaFocus === 'all') {
+      if (daysCount === 1) dayArea = 'all';
+      else dayArea = d % 2 === 1 ? 'danang' : 'hoian';
+    }
+
+    const areaLabelTitle =
+      dayArea === 'danang'
+        ? state.lang === 'en'
+          ? 'Da Nang Coastal & Food Discovery'
+          : 'Khám phá Biển & Ẩm thực Đà Nẵng'
+        : dayArea === 'hoian'
+        ? state.lang === 'en'
+          ? 'Hoi An Heritage & Local Flavors'
+          : 'Di sản Phố Cổ & Đặc sản Hội An'
+        : state.lang === 'en'
+        ? 'Da Nang – Hoi An Express Highlights'
+        : 'Trải nghiệm tinh hoa Đà Nẵng – Hội An';
+
+    let dayCost = 0;
+    const dayItems = [];
+
+    for (let sIdx = 0; sIdx < stopsPerDay; sIdx++) {
+      const { slot, time } = slotSchedule[sIdx];
+
+      const scorePlace = (p) => {
+        if (usedIds.has(p.id)) return -999;
+        if (areaFocus !== 'all' && p.area !== areaFocus) return -999;
+        let score = (getPlaceStats(p).rating || 4.5) * 10;
+        if (dayArea !== 'all' && p.area === dayArea) score += 28;
+        if ((p.timeSlots || []).includes(slot)) score += 20;
+        if (preferredCats.size === 0 || preferredCats.has(p.category)) score += 22;
+        // Budget fit check
+        if (dayCost + p.avgCost <= dailyBudget) {
+          score += 18;
+        } else if (p.avgCost > dailyBudget * 0.75) {
+          score -= 40;
+        } else {
+          score -= 14;
+        }
+        // Keep meals balanced (avoid 2 meals back-to-back if possible)
+        const prev = dayItems.length ? getPlaceById(dayItems[dayItems.length - 1].placeId) : null;
+        if (prev && prev.category === p.category) score -= 12;
+        return score;
+      };
+
+      const ranked = [...all].sort((a, b) => scorePlace(b) - scorePlace(a));
+      const pick = ranked.find((p) => scorePlace(p) > -500);
+      if (!pick) break;
+
+      usedIds.add(pick.id);
+      dayCost += pick.avgCost;
+      const localized = getLocalizedPlace(pick);
+      dayItems.push({
+        uid: `smart-${Date.now()}-${d}-${sIdx}`,
+        placeId: pick.id,
+        time,
+        note: localized.mustTry?.[0]
+          ? `${state.lang === 'en' ? 'Try' : 'Gợi ý'}: ${localized.mustTry[0]}`
+          : localized.subtitle,
+      });
+    }
+
+    days.push({
+      day: d,
+      title: `${t('dayLabel', d)}: ${areaLabelTitle}`,
+      items: dayItems,
+    });
+  }
+
+  state.trip = days;
+  state.activeDayIndex = 0;
+  saveTrip();
+  renderPlanner();
+
+  const totalCost = days.reduce(
+    (sum, day) => sum + day.items.reduce((acc, it) => acc + (getPlaceById(it.placeId)?.avgCost || 0), 0),
+    0
+  );
+  showToast(
+    state.lang === 'en'
+      ? `Smart ${daysCount}-day plan ready! Est. budget ~${formatVND(totalCost)}`
+      : `Đã tạo lịch trình ${daysCount} ngày tối ưu! Chi phí dự kiến ~${formatVND(totalCost)}`
+  );
+}
+
+/* ==================== SHAREABLE ITINERARY URL ==================== */
+function encodeBase64UrlUTF8(str) {
+  const bytes = new TextEncoder().encode(str);
+  let binary = '';
+  bytes.forEach((b) => {
+    binary += String.fromCharCode(b);
+  });
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function decodeBase64UrlUTF8(b64) {
+  const padded = b64.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((b64.length + 3) % 4);
+  const binary = atob(padded);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return new TextDecoder().decode(bytes);
+}
+
+function buildShareableTripUrl() {
+  const compact = state.trip.map((d) => ({
+    d: d.day,
+    t: d.title,
+    i: d.items.map((it) => [it.placeId, it.time, it.note || '']),
+  }));
+  const encoded = encodeBase64UrlUTF8(JSON.stringify(compact));
+  const isNative = Boolean(window.Capacitor?.isNativePlatform?.());
+  const baseUrl = isNative
+    ? 'https://pho-va-vi.netlify.app/'
+    : `${window.location.origin}${window.location.pathname}`;
+  return `${baseUrl}?trip=${encoded}`;
+}
+
+async function shareItineraryLink() {
+  const shareUrl = buildShareableTripUrl();
+  const shareTitle =
+    state.lang === 'en'
+      ? `Phố & Vị — ${state.trip.length}-Day Da Nang & Hoi An Itinerary`
+      : `Phố & Vị — Lịch trình Đà Nẵng · Hội An (${state.trip.length} ngày)`;
+  const shareText =
+    state.lang === 'en'
+      ? 'Check out my Da Nang & Hoi An food & travel itinerary!'
+      : 'Xem lịch trình ăn chơi Đà Nẵng – Hội An mình vừa lập trên Phố & Vị nhé!';
+
+  try {
+    if (window.location.protocol.startsWith('http')) {
+      window.history.replaceState({}, '', `?trip=${shareUrl.split('?trip=')[1]}`);
+    }
+  } catch {}
+
+  // Native Capacitor Share plugin (iOS / Android app)
+  const capShare = window.Capacitor?.Plugins?.Share;
+  if (capShare?.share) {
+    try {
+      await capShare.share({ title: shareTitle, text: shareText, url: shareUrl });
+      return;
+    } catch {
+      // User dismissed or fallback below
+    }
+  }
+
+  // Native mobile Web Share API (Safari iOS / Android Chrome)
+  if (typeof navigator.share === 'function' && /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent)) {
+    try {
+      await navigator.share({ title: shareTitle, text: shareText, url: shareUrl });
+      return;
+    } catch {
+      // Fallback to clipboard copy
+    }
+  }
+
+  try {
+    await navigator.clipboard.writeText(shareUrl);
+    showToast(
+      state.lang === 'en'
+        ? 'Shareable itinerary link copied! Send it to friends to open immediately.'
+        : 'Đã sao chép link lịch trình! Gửi cho bạn bè bấm mở xem ngay nhé.'
+    );
+  } catch {
+    showToast(
+      state.lang === 'en'
+        ? 'Shareable link generated in the browser address bar!'
+        : 'Đã gắn link chia sẻ ngay trên thanh địa chỉ trình duyệt!'
+    );
+  }
+}
+
+function loadSharedTripFromURL() {
+  const params = new URLSearchParams(window.location.search);
+  const encoded = params.get('trip');
+  if (!encoded) return false;
+
+  try {
+    const parsed = JSON.parse(decodeBase64UrlUTF8(encoded));
+    if (!Array.isArray(parsed) || parsed.length === 0) return false;
+
+    const restored = parsed.map((d, idx) => ({
+      day: Number(d.d) || idx + 1,
+      title: String(d.t || `Ngày ${idx + 1}`),
+      items: Array.isArray(d.i)
+        ? d.i
+            .filter((row) => Array.isArray(row) && row[0] && getPlaceById(row[0]))
+            .map((row, sIdx) => ({
+              uid: `shared-${Date.now()}-${idx}-${sIdx}`,
+              placeId: String(row[0]),
+              time: String(row[1] || '09:00'),
+              note: String(row[2] || ''),
+            }))
+        : [],
+    }));
+
+    state.trip = restored;
+    state.activeDayIndex = 0;
+    saveTrip();
+    const banner = document.getElementById('shared-trip-banner');
+    const bannerText = document.getElementById('shared-trip-banner-text');
+    if (banner && bannerText) {
+      bannerText.textContent =
+        state.lang === 'en'
+          ? `Opened a shared ${restored.length}-day itinerary from link. You can customize or save it freely!`
+          : `Đã mở lịch trình ${restored.length} ngày được chia sẻ qua link. Bạn có thể tùy chỉnh tự do!`;
+      banner.classList.remove('hidden');
+    }
+    switchTab('planner');
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/* ==================== CLOUD CONFIG MODAL (SUPABASE) ==================== */
+function openCloudModal() {
+  const cfg = getActiveSupabaseConfig();
+  document.getElementById('sb-url-input').value = cfg.url || '';
+  document.getElementById('sb-key-input').value = cfg.anonKey || '';
+  document.getElementById('cloud-modal').classList.remove('hidden');
+  document.body.style.overflow = 'hidden';
+}
+
+function closeCloudModal() {
+  document.getElementById('cloud-modal').classList.add('hidden');
+  document.body.style.overflow = '';
+}
+
+function renderPlanner() {
+  if (state.activeDayIndex >= state.trip.length) {
+    state.activeDayIndex = Math.max(0, state.trip.length - 1);
+  }
+
+  const currentDay = state.trip[state.activeDayIndex];
+
+  const totalStops = state.trip.reduce((acc, d) => acc + d.items.length, 0);
+  const calcDayCost = (dayObj) =>
+    dayObj.items.reduce((sum, it) => sum + (getPlaceById(it.placeId)?.avgCost || 0), 0);
+  const dayCost = currentDay ? calcDayCost(currentDay) : 0;
+  const totalCost = state.trip.reduce((sum, d) => sum + calcDayCost(d), 0);
+
+  document.getElementById('summary-days').textContent = `${state.trip.length} ${t('daysUnit')}`;
+  document.getElementById('summary-stops').textContent = `${totalStops} ${t('stopsUnit')}`;
+  document.getElementById('summary-day-cost').textContent = formatVND(dayCost);
+  document.getElementById('summary-total-cost').textContent = formatVND(totalCost);
+
+  const tabsWrap = document.getElementById('planner-day-tabs');
+  tabsWrap.innerHTML = state.trip
+    .map(
+      (d, idx) => `
+      <button class="day-tab ${idx === state.activeDayIndex ? 'active' : ''}" data-day-idx="${idx}">
+        ${t('dayLabel', d.day)} (${d.items.length})
+      </button>
+    `
+    )
+    .join('');
+
+  tabsWrap.querySelectorAll('.day-tab').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.activeDayIndex = Number(btn.dataset.dayIdx);
+      renderPlanner();
+    });
+  });
+
+  const titleInput = document.getElementById('day-title-input');
+  titleInput.value = currentDay.title;
+  document.getElementById('delete-day-btn').classList.toggle('hidden', state.trip.length <= 1);
+
+  const timeline = document.getElementById('planner-timeline');
+  if (currentDay.items.length === 0) {
+    timeline.innerHTML = `
+      <div class="empty-state">
+        <h3>Ngày ${currentDay.day} đang trống lịch</h3>
+        <p>Thêm quán ăn đặc sản, quán cà phê hoặc điểm tham quan vào ngày này để tự động tính chi phí và vẽ bản đồ tuyến đường.</p>
+        <button class="btn btn-primary" id="empty-add-stop-btn">+ Thêm điểm dừng đầu tiên</button>
+      </div>
+    `;
+    document.getElementById('empty-add-stop-btn')?.addEventListener('click', () => openAddTripModal());
+    return;
+  }
+
+  timeline.innerHTML = currentDay.items
+    .map((item, idx) => {
+      const place = getPlaceById(item.placeId);
+      if (!place) return '';
+      const cat = getCategoryMeta(place.category);
+      const gmapsUrl = getGoogleMapsUrl(place);
+      const fallbackImg = DEFAULT_CATEGORY_IMAGES[place.category] || 'images/hero-hoian.jpg';
+      return `
+        <div class="timeline-item" data-stop-uid="${item.uid}">
+          <div class="timeline-time-col">
+            <span class="stop-order-badge">${idx + 1}</span>
+            <input type="time" class="time-input-inline" value="${escapeHTML(item.time)}" data-edit-time="${item.uid}" aria-label="Giờ dự kiến" />
+          </div>
+          <img class="timeline-thumb" src="${place.image}" alt="${escapeHTML(place.name)}" data-open-detail="${place.id}" onerror="this.onerror=null;this.src='${fallbackImg}';" />
+          <div class="timeline-info">
+            <h4 data-open-detail="${place.id}">${escapeHTML(place.name)}</h4>
+            <div class="timeline-meta">
+              <span style="color:${cat.color}; font-weight:600;">${cat.label}</span> · ${escapeHTML(place.areaLabel)} · Dự kiến ~${formatVND(place.avgCost)}
+            </div>
+            <input type="text" class="note-input-inline" value="${escapeHTML(item.note || '')}" placeholder="Nhấn để thêm ghi chú..." data-edit-note="${item.uid}" />
+          </div>
+          <div class="timeline-controls">
+            <a class="icon-square-btn" href="${gmapsUrl}" target="_blank" rel="noopener noreferrer" title="Chỉ đường Google Maps" aria-label="Chỉ đường Google Maps">↗</a>
+            <button class="icon-square-btn" data-move-up="${idx}" title="Đưa lên trước" ${idx === 0 ? 'disabled style="opacity:.35"' : ''}>↑</button>
+            <button class="icon-square-btn" data-move-down="${idx}" title="Đưa xuống sau" ${idx === currentDay.items.length - 1 ? 'disabled style="opacity:.35"' : ''}>↓</button>
+            <button class="icon-square-btn danger" data-remove-stop="${item.uid}" title="Xóa điểm này">&times;</button>
+          </div>
+        </div>
+      `;
+    })
+    .join('');
+
+  timeline.querySelectorAll('[data-open-detail]').forEach((el) => {
+    el.addEventListener('click', () => openPlaceModal(el.dataset.openDetail));
+  });
+
+  timeline.querySelectorAll('[data-edit-time]').forEach((input) => {
+    input.addEventListener('change', () => {
+      const target = currentDay.items.find((i) => i.uid === input.dataset.editTime);
+      if (target) {
+        target.time = input.value;
+        saveTrip();
+      }
+    });
+  });
+
+  timeline.querySelectorAll('[data-edit-note]').forEach((input) => {
+    input.addEventListener('change', () => {
+      const target = currentDay.items.find((i) => i.uid === input.dataset.editNote);
+      if (target) {
+        target.note = input.value.trim();
+        saveTrip();
+      }
+    });
+  });
+
+  timeline.querySelectorAll('[data-move-up]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const idx = Number(btn.dataset.moveUp);
+      if (idx > 0) {
+        [currentDay.items[idx - 1], currentDay.items[idx]] = [currentDay.items[idx], currentDay.items[idx - 1]];
+        saveTrip();
+        renderPlanner();
+      }
+    });
+  });
+
+  timeline.querySelectorAll('[data-move-down]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const idx = Number(btn.dataset.moveDown);
+      if (idx < currentDay.items.length - 1) {
+        [currentDay.items[idx + 1], currentDay.items[idx]] = [currentDay.items[idx], currentDay.items[idx + 1]];
+        saveTrip();
+        renderPlanner();
+      }
+    });
+  });
+
+  timeline.querySelectorAll('[data-remove-stop]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      currentDay.items = currentDay.items.filter((i) => i.uid !== btn.dataset.removeStop);
+      saveTrip();
+      renderPlanner();
+      showToast('Đã xóa điểm khỏi lịch trình');
+    });
+  });
+}
+
+function buildPrintableSheetAndPrint() {
+  const sheet = document.getElementById('print-itinerary-sheet');
+  const totalStops = state.trip.reduce((sum, d) => sum + d.items.length, 0);
+  const totalCost = state.trip.reduce(
+    (sum, d) => sum + d.items.reduce((s, it) => s + (getPlaceById(it.placeId)?.avgCost || 0), 0),
+    0
+  );
+  const todayStr = new Date().toLocaleDateString('vi-VN');
+
+  sheet.innerHTML = `
+    <div class="print-header">
+      <div>
+        <h1>Lịch Trình Du Lịch &amp; Ẩm Thực Đà Nẵng – Hội An</h1>
+        <div class="print-meta">Tạo từ ứng dụng Phố &amp; Vị · Ngày xuất: ${todayStr}</div>
+      </div>
+      <div class="print-meta" style="text-align:right;">
+        <strong>${state.trip.length} ngày · ${totalStops} điểm dừng</strong><br/>
+        Ngân sách dự kiến: <strong>${formatVND(totalCost)} / người</strong>
+      </div>
+    </div>
+
+    ${state.trip
+      .map((day) => {
+        const dayCost = day.items.reduce((s, it) => s + (getPlaceById(it.placeId)?.avgCost || 0), 0);
+        return `
+          <div class="print-day">
+            <h2>${escapeHTML(day.title)} — Dự kiến ${formatVND(dayCost)}</h2>
+            <table class="print-table">
+              <thead>
+                <tr>
+                  <th style="width:70px;">Giờ</th>
+                  <th style="width:220px;">Địa điểm &amp; Khu vực</th>
+                  <th>Địa chỉ &amp; Ghi chú</th>
+                  <th style="width:100px;">Chi phí</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${day.items
+                  .map((item) => {
+                    const p = getPlaceById(item.placeId);
+                    if (!p) return '';
+                    return `
+                      <tr>
+                        <td><strong>${escapeHTML(item.time)}</strong></td>
+                        <td>
+                          <strong>${escapeHTML(p.name)}</strong><br/>
+                          <span style="color:#665B53; font-size:8.5pt;">${escapeHTML(p.areaLabel)}</span>
+                        </td>
+                        <td>
+                          <div>${escapeHTML(item.note || '')}</div>
+                          <div style="color:#665B53; font-size:8.5pt; margin-top:3px;">Đ/c: ${escapeHTML(p.address)}</div>
+                        </td>
+                        <td>~${formatVND(p.avgCost)}</td>
+                      </tr>
+                    `;
+                  })
+                  .join('')}
+              </tbody>
+            </table>
+          </div>
+        `;
+      })
+      .join('')}
+  `;
+
+  window.print();
+}
+
+async function copyItineraryToClipboard() {
+  const totalCost = state.trip.reduce(
+    (sum, d) => sum + d.items.reduce((s, it) => s + (getPlaceById(it.placeId)?.avgCost || 0), 0),
+    0
+  );
+
+  const lines = [
+    'LỊCH TRÌNH DU LỊCH & ẨM THỰC ĐÀ NẴNG – HỘI AN (Phố & Vị)',
+    `Tổng thời lượng: ${state.trip.length} ngày · Ngân sách ăn chơi dự kiến: ~${formatVND(totalCost)}/người`,
+    '',
+  ];
+
+  state.trip.forEach((day) => {
+    lines.push(`=== ${day.title} ===`);
+    day.items.forEach((item, idx) => {
+      const p = getPlaceById(item.placeId);
+      if (!p) return;
+      lines.push(`${idx + 1}. [${item.time}] ${p.name} (${p.areaLabel}) — ~${formatVND(p.avgCost)}`);
+      if (item.note) lines.push(`   Ghi chú: ${item.note}`);
+      lines.push(`   Địa chỉ: ${p.address}`);
+    });
+    lines.push('');
+  });
+
+  const text = lines.join('\n');
+  try {
+    await navigator.clipboard.writeText(text);
+    showToast('Đã sao chép lịch trình! Bạn có thể dán ngay vào Zalo hoặc Messenger.');
+  } catch {
+    showToast('Trình duyệt không hỗ trợ sao chép tự động — hãy dùng nút In / Xuất PDF nhé.');
+  }
+}
+
+function exportBackupJSON() {
+  const payload = {
+    app: 'PhoVaVi',
+    version: 2,
+    exportedAt: new Date().toISOString(),
+    trip: state.trip,
+    favorites: state.favorites,
+    journal: state.journal,
+    userPlaces: state.userPlaces,
+    userReviews: state.userReviews,
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `pho-va-vi-lich-trinh-${new Date().toISOString().slice(0, 10)}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+  showToast('Đã tải xuống file sao lưu (.json)');
+}
+
+function importBackupJSON(file) {
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const data = JSON.parse(reader.result);
+      if (!data || !Array.isArray(data.trip)) {
+        throw new Error('Invalid format');
+      }
+      state.trip = data.trip;
+      if (Array.isArray(data.favorites)) state.favorites = data.favorites;
+      if (Array.isArray(data.journal)) state.journal = data.journal;
+      if (Array.isArray(data.userPlaces)) state.userPlaces = data.userPlaces;
+      if (data.userReviews && typeof data.userReviews === 'object') state.userReviews = data.userReviews;
+
+      saveJSON(STORAGE_KEYS.trip, state.trip);
+      saveJSON(STORAGE_KEYS.favorites, state.favorites);
+      saveJSON(STORAGE_KEYS.journal, state.journal);
+      saveJSON(STORAGE_KEYS.userPlaces, state.userPlaces);
+      saveJSON(STORAGE_KEYS.reviews, state.userReviews);
+
+      state.activeDayIndex = 0;
+      refreshAllViews();
+      showToast('Đã khôi phục dữ liệu từ file sao lưu thành công!');
+    } catch {
+      showToast('File sao lưu không đúng định dạng Phố & Vị (.json)');
+    }
+  };
+  reader.readAsText(file);
+}
+
+function openAddTripModal(preselectPlaceId = null) {
+  const modal = document.getElementById('add-trip-modal');
+  const placeSelect = document.getElementById('trip-pick-place');
+  const daySelect = document.getElementById('trip-pick-day');
+  const noteInput = document.getElementById('trip-pick-note');
+
+  placeSelect.innerHTML = getAllPlaces()
+    .map((p) => `<option value="${p.id}">${escapeHTML(p.name)} (${escapeHTML(p.areaLabel)})</option>`)
+    .join('');
+
+  if (preselectPlaceId) {
+    placeSelect.value = preselectPlaceId;
+  }
+
+  daySelect.innerHTML = state.trip
+    .map((d, idx) => `<option value="${idx}">Ngày ${d.day}: ${escapeHTML(d.title.replace(/^Ngày \d+:\s*/, ''))}</option>`)
+    .join('');
+
+  daySelect.value = String(state.activeDayIndex);
+  noteInput.value = '';
+
+  modal.classList.remove('hidden');
+  document.body.style.overflow = 'hidden';
+}
+
+function closeAddTripModal() {
+  document.getElementById('add-trip-modal').classList.add('hidden');
+  document.body.style.overflow = '';
+}
+
+/* ==================== FAVORITES & PERSONAL JOURNAL ==================== */
+function populateJournalPlaceSelect() {
+  const placeSelect = document.getElementById('journal-place');
+  const currentVal = placeSelect.value;
+  placeSelect.innerHTML =
+    `<option value="">— Không gắn địa điểm cụ thể —</option>` +
+    getAllPlaces()
+      .map((p) => `<option value="${p.id}">${escapeHTML(p.name)}</option>`)
+      .join('');
+  placeSelect.value = currentVal;
+}
+
+function renderPersonalSection() {
+  document.getElementById('fav-count-inline').textContent = state.favorites.length;
+  document.getElementById('diary-count-inline').textContent = state.journal.length;
+
+  document.querySelectorAll('[data-subtab]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.subtab === state.personalSubtab);
+  });
+  document.getElementById('subview-favorites').classList.toggle('active', state.personalSubtab === 'favorites');
+  document.getElementById('subview-diary').classList.toggle('active', state.personalSubtab === 'diary');
+
+  const favPlaces = state.favorites.map(getPlaceById).filter(Boolean);
+  const favGrid = document.getElementById('favorites-grid');
+  const favEmpty = document.getElementById('favorites-empty');
+
+  if (favPlaces.length === 0) {
+    favGrid.innerHTML = '';
+    favEmpty.classList.remove('hidden');
+  } else {
+    favEmpty.classList.add('hidden');
+    favGrid.innerHTML = favPlaces.map(buildPlaceCardHTML).join('');
+    attachCardInteractions(favGrid);
+  }
+
+  populateJournalPlaceSelect();
+
+  const journalList = document.getElementById('journal-list');
+  if (state.journal.length === 0) {
+    journalList.innerHTML = `
+      <div class="empty-state">
+        <h3>Chưa có dòng nhật ký nào</h3>
+        <p>Ghi lại món ăn làm bạn nhớ mãi hoặc một buổi chiều đẹp trời ở Đà Nẵng – Hội An bằng biểu mẫu bên cạnh nhé.</p>
+      </div>
+    `;
+    return;
+  }
+
+  journalList.innerHTML = state.journal
+    .map((entry) => {
+      const linkedPlace = entry.placeId ? getPlaceById(entry.placeId) : null;
+      return `
+        <article class="diary-entry">
+          <div class="diary-entry-head">
+            <div>
+              <h4>${escapeHTML(entry.title)}</h4>
+              <div class="diary-meta">
+                <span>${formatDateVN(entry.date)}</span>
+                <span class="mood-pill">${escapeHTML(entry.mood)}</span>
+                <span class="review-stars">${'★'.repeat(entry.rating)}</span>
+                ${
+                  linkedPlace
+                    ? `<button class="btn-link" style="font-size:0.78rem;" data-journal-open="${linkedPlace.id}">📍 ${escapeHTML(linkedPlace.name)}</button>`
+                    : ''
+                }
+              </div>
+            </div>
+            <button class="icon-square-btn danger" data-delete-journal="${entry.id}" title="Xóa bài nhật ký">&times;</button>
+          </div>
+          ${entry.photo ? `<img class="diary-photo" src="${entry.photo}" alt="${escapeHTML(entry.title)}" />` : ''}
+          <p class="diary-text">${escapeHTML(entry.content)}</p>
+        </article>
+      `;
+    })
+    .join('');
+
+  journalList.querySelectorAll('[data-journal-open]').forEach((btn) => {
+    btn.addEventListener('click', () => openPlaceModal(btn.dataset.journalOpen));
+  });
+
+  journalList.querySelectorAll('[data-delete-journal]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.journal = state.journal.filter((j) => j.id !== btn.dataset.deleteJournal);
+      saveJSON(STORAGE_KEYS.journal, state.journal);
+      renderPersonalSection();
+      showToast('Đã xóa bài nhật ký');
+    });
+  });
+}
+
+function refreshAllViews() {
+  updateGlobalBadges();
+  renderExploreFilters();
+  renderPlacesGrid();
+  renderPlanner();
+  renderPersonalSection();
+  if (state.activeTab === 'map') {
+    renderMapRouteSelector();
+    renderMapContent();
+  }
+}
+
+/* ==================== BOOTSTRAP & EVENTS ==================== */
+function init() {
+  applyTheme(state.theme);
+
+  // Language switcher (VI / EN)
+  document.querySelectorAll('.lang-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.lang = btn.dataset.lang === 'en' ? 'en' : 'vi';
+      try {
+        localStorage.setItem(STORAGE_KEYS.lang, state.lang);
+      } catch {}
+      applyLanguageUI();
+      showToast(state.lang === 'en' ? 'Switched language to English' : 'Đã chuyển sang Tiếng Việt');
+    });
+  });
+
+  // Sync pill -> Supabase Cloud Config Modal
+  document.getElementById('sync-status-pill').addEventListener('click', openCloudModal);
+  document.getElementById('close-cloud-modal').addEventListener('click', closeCloudModal);
+  document.getElementById('cloud-modal').addEventListener('click', (e) => {
+    if (e.target.id === 'cloud-modal') closeCloudModal();
+  });
+
+  document.getElementById('cloud-copy-sql-btn').addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(SUPABASE_SCHEMA_SQL);
+      showToast(
+        state.lang === 'en'
+          ? 'Copied Supabase SQL schema! Paste into Supabase SQL Editor.'
+          : 'Đã sao chép mã SQL tạo bảng Supabase! Dán vào mục SQL Editor trên Supabase.'
+      );
+    } catch {
+      showToast('Mở tệp supabase/schema.sql để sao chép mã SQL nhé.');
+    }
+  });
+
+  document.getElementById('cloud-config-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const url = document.getElementById('sb-url-input').value.trim();
+    const key = document.getElementById('sb-key-input').value.trim();
+    if (!url || !key) {
+      showToast(state.lang === 'en' ? 'Please enter both URL and Anon Key.' : 'Vui lòng nhập đủ Project URL và Anon Key.');
+      return;
+    }
+    const saveBtn = document.getElementById('cloud-save-btn');
+    saveBtn.disabled = true;
+    try {
+      await testSupabaseConnection(url, key);
+      saveRuntimeSupabaseConfig(url, key);
+      closeCloudModal();
+      await initSharedBackend();
+      showToast(
+        state.lang === 'en'
+          ? 'Connected to Supabase Cloud successfully!'
+          : 'Kết nối Supabase thành công! Dữ liệu cộng đồng đang đồng bộ đám mây.'
+      );
+    } catch (err) {
+      showToast(`Chưa kết nối được Supabase (${err.message}). Hãy kiểm tra URL, Key và đã chạy schema.sql chưa nhé.`);
+    } finally {
+      saveBtn.disabled = false;
+    }
+  });
+
+  document.getElementById('cloud-disconnect-btn').addEventListener('click', async () => {
+    clearRuntimeSupabaseConfig();
+    closeCloudModal();
+    await initSharedBackend();
+    showToast(
+      state.lang === 'en'
+        ? 'Disconnected Supabase — switched back to SQLite / local.'
+        : 'Đã ngắt kết nối Supabase — quay về SQLite / lưu cục bộ.'
+    );
+  });
+
+  // Smart Trip Generator form
+  document.getElementById('smart-planner-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const daysCount = Number(document.getElementById('smart-days').value) || 2;
+    const dailyBudget = Number(document.getElementById('smart-budget').value) || 750000;
+    const areaFocus = document.getElementById('smart-area').value || 'all';
+    const pace = document.getElementById('smart-pace').value || 'active';
+    const vibes = [...document.querySelectorAll('input[name="smart-vibe"]:checked')].map((el) => el.value);
+    generateSmartItinerary({ daysCount, dailyBudget, areaFocus, pace, vibes });
+  });
+
+  // Shareable Link & Shared Banner
+  document.getElementById('planner-share-link-btn').addEventListener('click', shareItineraryLink);
+  document.getElementById('dismiss-shared-banner').addEventListener('click', () => {
+    document.getElementById('shared-trip-banner').classList.add('hidden');
+    try {
+      window.history.replaceState({}, '', window.location.pathname);
+    } catch {}
+  });
+
+  document.getElementById('theme-toggle-btn').addEventListener('click', () => {
+    applyTheme(state.theme === 'dark' ? 'light' : 'dark');
+    showToast(state.theme === 'dark' ? 'Đã bật giao diện tối (Đêm Đèn Lồng)' : 'Đã chuyển sang giao diện sáng');
+  });
+
+  // Navigation clicks
+  document.querySelectorAll('[data-tab]').forEach((btn) => {
+    btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+  });
+
+  document.querySelector('.brand').addEventListener('click', (e) => {
+    e.preventDefault();
+    switchTab('explore');
+  });
+
+  document.querySelectorAll('[data-jump-tab]').forEach((btn) => {
+    btn.addEventListener('click', () => switchTab(btn.dataset.jumpTab));
+  });
+
+  // Hero & Contribute triggers
+  document.getElementById('hero-cta-explore').addEventListener('click', () => {
+    document.getElementById('explore-list-anchor').scrollIntoView({ behavior: 'smooth' });
+  });
+  document.getElementById('hero-cta-planner').addEventListener('click', () => switchTab('planner'));
+  document.getElementById('hero-cta-contribute').addEventListener('click', openContributeModal);
+  document.getElementById('topbar-contribute-btn').addEventListener('click', openContributeModal);
+  document.getElementById('inline-contribute-btn').addEventListener('click', openContributeModal);
+
+  // Auto-pan mini-map when switching area in contribute form
+  document.getElementById('cp-area').addEventListener('change', (e) => {
+    if (e.target.value === 'hoian') {
+      setPickerCoords(15.8780, 108.3290, true);
+    } else {
+      setPickerCoords(16.0645, 108.2210, true);
+    }
+  });
+
+  document.getElementById('pick-center-danang').addEventListener('click', () => {
+    document.getElementById('cp-area').value = 'danang';
+    setPickerCoords(16.0645, 108.2210, true);
+  });
+
+  document.getElementById('pick-center-hoian').addEventListener('click', () => {
+    document.getElementById('cp-area').value = 'hoian';
+    setPickerCoords(15.8780, 108.3290, true);
+  });
+
+  document.getElementById('pick-my-location').addEventListener('click', async () => {
+    const capGeo = window.Capacitor?.Plugins?.Geolocation;
+    if (capGeo?.getCurrentPosition) {
+      try {
+        const pos = await capGeo.getCurrentPosition({ enableHighAccuracy: true });
+        setPickerCoords(pos.coords.latitude, pos.coords.longitude, true);
+        showToast('Đã chấm ghim tại vị trí hiện tại của bạn');
+        return;
+      } catch {
+        // Fallback to browser geolocation
+      }
+    }
+    if (!navigator.geolocation) {
+      showToast('Trình duyệt không hỗ trợ định vị GPS');
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setPickerCoords(pos.coords.latitude, pos.coords.longitude, true);
+        showToast('Đã chấm ghim tại vị trí hiện tại của bạn');
+      },
+      () => {
+        showToast('Không thể lấy vị trí — bạn hãy chạm trực tiếp lên bản đồ để chấm điểm nhé');
+      }
+    );
+  });
+
+  // Contribute form submit
+  document.getElementById('contribute-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const name = document.getElementById('cp-name').value.trim();
+    const subtitle = document.getElementById('cp-subtitle').value.trim();
+    const area = document.getElementById('cp-area').value;
+    const category = document.getElementById('cp-category').value;
+    const priceRange = document.getElementById('cp-price-range').value.trim() || '50.000đ';
+    const avgCost = Number(document.getElementById('cp-avg-cost').value) || 50000;
+    const address = document.getElementById('cp-address').value.trim();
+    const openHours = document.getElementById('cp-hours').value.trim() || '07:00 – 21:00';
+    const contributor = document.getElementById('cp-contributor').value.trim() || 'Thành viên cộng đồng';
+    const lat = Number(document.getElementById('cp-lat').value) || (area === 'hoian' ? 15.878 : 16.0645);
+    const lng = Number(document.getElementById('cp-lng').value) || (area === 'hoian' ? 108.329 : 108.221);
+    const mustTryRaw = document.getElementById('cp-must-try').value.trim();
+    const tip = document.getElementById('cp-tip').value.trim();
+    const photoInput = document.getElementById('cp-photo');
+
+    const checkedSlots = [...document.querySelectorAll('input[name="cp-slot"]:checked')].map((el) => el.value);
+    const timeSlots = checkedSlots.length ? checkedSlots : ['sang', 'trua'];
+    const slotLabels = { sang: 'Sáng', trua: 'Trưa', chieu: 'Chiều', toi: 'Tối' };
+
+    if (!name || !subtitle || !address) return;
+
+    const finalizePlace = async (imageSrc) => {
+      const draftPlace = {
+        id: 'user-place-' + Date.now(),
+        isUserContributed: true,
+        isCommunityShared: state.backendMode !== 'local',
+        name,
+        subtitle,
+        area,
+        areaLabel: area === 'hoian' ? 'TP. Hội An' : 'TP. Đà Nẵng',
+        category,
+        timeSlots,
+        priceLevel: avgCost >= 200000 ? 3 : avgCost >= 80000 ? 2 : 1,
+        priceRange,
+        avgCost,
+        rating: 5.0,
+        reviewCount: 1,
+        openHours,
+        bestTime: timeSlots.map((s) => slotLabels[s]).join(' · '),
+        address,
+        coords: [lat, lng],
+        image: imageSrc || DEFAULT_CATEGORY_IMAGES[category] || 'images/hero-hoian.jpg',
+        tags: ['Cộng đồng đề xuất', ...timeSlots.slice(0, 2).map((s) => slotLabels[s])],
+        mustTry: mustTryRaw ? mustTryRaw.split(',').map((s) => s.trim()).filter(Boolean) : [name],
+        localTip: tip || 'Địa điểm do cộng đồng Phố & Vị đề xuất.',
+        description: subtitle + (tip ? ` — ${tip}` : ''),
+        contributor,
+        reviews: [],
+      };
+
+      let savedPlace = draftPlace;
+      try {
+        savedPlace = await persistNewPlace(draftPlace);
+      } catch {
+        // Fallback to localStorage seamlessly
+      }
+
+      state.userPlaces.unshift(savedPlace);
+      saveJSON(STORAGE_KEYS.userPlaces, state.userPlaces);
+      e.target.reset();
+      setPickerCoords(16.0645, 108.2210, false);
+      closeContributeModal();
+      refreshAllViews();
+      showToast(
+        state.backendMode !== 'local'
+          ? `Đã đăng "${savedPlace.name}" lên kho dữ liệu cộng đồng!`
+          : `Đã thêm "${savedPlace.name}" vào cẩm nang & bản đồ!`
+      );
+    };
+
+    const file = photoInput.files?.[0];
+    if (file) {
+      const reader = new FileReader();
+      reader.onload = () => finalizePlace(reader.result);
+      reader.readAsDataURL(file);
+    } else {
+      finalizePlace(null);
+    }
+  });
+
+  // Search & Sort
+  const searchInput = document.getElementById('search-input');
+  const searchClear = document.getElementById('search-clear');
+  searchInput.addEventListener('input', () => {
+    state.search = searchInput.value;
+    searchClear.classList.toggle('hidden', state.search.length === 0);
+    renderPlacesGrid();
+  });
+  searchClear.addEventListener('click', () => {
+    state.search = '';
+    searchInput.value = '';
+    searchClear.classList.add('hidden');
+    renderPlacesGrid();
+    searchInput.focus();
+  });
+
+  document.getElementById('sort-select').addEventListener('change', (e) => {
+    state.sort = e.target.value;
+    renderPlacesGrid();
+  });
+
+  document.getElementById('reset-filters-btn').addEventListener('click', resetExploreFilters);
+
+  // Map filters
+  document.getElementById('map-area-select').addEventListener('change', (e) => {
+    state.mapArea = e.target.value;
+    state.mapRouteDay = null;
+    renderMapRouteSelector();
+    renderMapContent();
+  });
+  document.getElementById('map-category-select').addEventListener('change', (e) => {
+    state.mapCategory = e.target.value;
+    state.mapRouteDay = null;
+    renderMapRouteSelector();
+    renderMapContent();
+  });
+  document.getElementById('map-fit-all').addEventListener('click', () => {
+    renderMapContent();
+  });
+
+  // Planner actions
+  document.getElementById('day-title-input').addEventListener('input', (e) => {
+    const day = state.trip[state.activeDayIndex];
+    if (day) {
+      day.title = e.target.value;
+      saveTrip();
+    }
+  });
+
+  document.getElementById('add-day-btn').addEventListener('click', () => {
+    const nextNum = state.trip.length + 1;
+    state.trip.push({
+      day: nextNum,
+      title: `Ngày ${nextNum}: Tự do khám phá & thưởng thức đặc sản`,
+      items: [],
+    });
+    state.activeDayIndex = state.trip.length - 1;
+    saveTrip();
+    renderPlanner();
+    showToast(`Đã thêm Ngày ${nextNum} vào lịch trình`);
+  });
+
+  document.getElementById('delete-day-btn').addEventListener('click', () => {
+    if (state.trip.length <= 1) return;
+    state.trip.splice(state.activeDayIndex, 1);
+    state.trip.forEach((d, i) => {
+      d.day = i + 1;
+    });
+    state.activeDayIndex = Math.max(0, state.activeDayIndex - 1);
+    saveTrip();
+    renderPlanner();
+    showToast('Đã xóa ngày khỏi lịch trình');
+  });
+
+  document.getElementById('open-add-stop-btn').addEventListener('click', () => openAddTripModal());
+
+  document.getElementById('planner-show-map-btn').addEventListener('click', () => {
+    state.mapRouteDay = state.activeDayIndex;
+    switchTab('map');
+  });
+
+  document.getElementById('planner-print-btn').addEventListener('click', buildPrintableSheetAndPrint);
+  document.getElementById('planner-copy-btn').addEventListener('click', copyItineraryToClipboard);
+  document.getElementById('planner-export-json-btn').addEventListener('click', exportBackupJSON);
+  document.getElementById('planner-import-json-input').addEventListener('change', (e) => {
+    const file = e.target.files?.[0];
+    if (file) importBackupJSON(file);
+    e.target.value = '';
+  });
+
+  // Add Trip Modal Form
+  document.getElementById('add-trip-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const placeId = document.getElementById('trip-pick-place').value;
+    const dayIdx = Number(document.getElementById('trip-pick-day').value);
+    const time = document.getElementById('trip-pick-time').value;
+    const note = document.getElementById('trip-pick-note').value.trim();
+
+    const targetDay = state.trip[dayIdx];
+    const place = getPlaceById(placeId);
+    if (!targetDay || !place) return;
+
+    targetDay.items.push({
+      uid: 'trip-' + Date.now(),
+      placeId,
+      time,
+      note: note || `Khám phá & thưởng thức tại ${place.name}`,
+    });
+
+    targetDay.items.sort((a, b) => a.time.localeCompare(b.time));
+    state.activeDayIndex = dayIdx;
+    saveTrip();
+    closeAddTripModal();
+    if (state.activeTab === 'planner') renderPlanner();
+    showToast(`Đã thêm "${place.name}" vào Ngày ${targetDay.day}`);
+  });
+
+  // Personal subtabs
+  document.querySelectorAll('[data-subtab]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.personalSubtab = btn.dataset.subtab;
+      renderPersonalSection();
+    });
+  });
+
+  document.getElementById('journal-date').value = new Date().toISOString().slice(0, 10);
+
+  document.getElementById('journal-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const title = document.getElementById('journal-title').value.trim();
+    const date = document.getElementById('journal-date').value;
+    const placeId = document.getElementById('journal-place').value;
+    const mood = document.getElementById('journal-mood').value;
+    const rating = Number(document.getElementById('journal-rating').value);
+    const content = document.getElementById('journal-content').value.trim();
+    const photoInput = document.getElementById('journal-photo');
+
+    if (!title || !content) return;
+
+    const finalizeEntry = (photoDataUrl = null) => {
+      state.journal.unshift({
+        id: 'j-' + Date.now(),
+        title,
+        date,
+        placeId,
+        mood,
+        rating,
+        content,
+        photo: photoDataUrl,
+      });
+      saveJSON(STORAGE_KEYS.journal, state.journal);
+      e.target.reset();
+      document.getElementById('journal-date').value = new Date().toISOString().slice(0, 10);
+      renderPersonalSection();
+      showToast('Đã lưu kỷ niệm vào nhật ký hành trình!');
+    };
+
+    const file = photoInput.files?.[0];
+    if (file) {
+      const reader = new FileReader();
+      reader.onload = () => finalizeEntry(reader.result);
+      reader.readAsDataURL(file);
+    } else {
+      finalizeEntry(null);
+    }
+  });
+
+  // Modal Close Controls
+  document.getElementById('close-place-modal').addEventListener('click', closePlaceModal);
+  document.getElementById('place-modal').addEventListener('click', (e) => {
+    if (e.target.id === 'place-modal') closePlaceModal();
+  });
+
+  document.getElementById('close-add-trip-modal').addEventListener('click', closeAddTripModal);
+  document.getElementById('add-trip-modal').addEventListener('click', (e) => {
+    if (e.target.id === 'add-trip-modal') closeAddTripModal();
+  });
+
+  document.getElementById('close-contribute-modal').addEventListener('click', closeContributeModal);
+  document.getElementById('contribute-modal').addEventListener('click', (e) => {
+    if (e.target.id === 'contribute-modal') closeContributeModal();
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      closePlaceModal();
+      closeAddTripModal();
+      closeContributeModal();
+      closeCloudModal();
+    }
+  });
+
+  // PWA Service Worker registration & Install App flow
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    });
+  }
+
+  const installBtn = document.getElementById('install-pwa-btn');
+  const isStandalone =
+    window.matchMedia?.('(display-mode: standalone)').matches || window.navigator.standalone === true;
+  if (isStandalone && installBtn) {
+    installBtn.classList.add('hidden');
+  }
+
+  window.addEventListener('beforeinstallprompt', (ev) => {
+    ev.preventDefault();
+    deferredInstallPrompt = ev;
+    installBtn?.classList.remove('hidden');
+  });
+
+  window.addEventListener('appinstalled', () => {
+    deferredInstallPrompt = null;
+    installBtn?.classList.add('hidden');
+    showToast(
+      state.lang === 'en'
+        ? 'Phố & Vị installed on your home screen!'
+        : 'Đã cài Phố & Vị lên màn hình chính thành công!'
+    );
+  });
+
+  installBtn?.addEventListener('click', async () => {
+    if (deferredInstallPrompt) {
+      deferredInstallPrompt.prompt();
+      const choice = await deferredInstallPrompt.userChoice;
+      if (choice?.outcome === 'accepted') {
+        deferredInstallPrompt = null;
+      }
+      return;
+    }
+    const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
+    if (isIOS) {
+      showToast(
+        state.lang === 'en'
+          ? 'On iPhone/iPad: tap Share (↑) → "Add to Home Screen".'
+          : 'Trên iPhone/iPad: chạm nút Chia sẻ (↑) ở Safari → chọn "Thêm vào MH chính".'
+      );
+    } else {
+      showToast(
+        state.lang === 'en'
+          ? 'Open browser menu (⋮) → "Install app" or "Add to Home screen" (works on HTTPS).'
+          : 'Bấm menu trình duyệt (⋮) → "Cài đặt ứng dụng" hoặc "Thêm vào màn hình chính" (tự bật khi đưa lên HTTPS).'
+      );
+    }
+  });
+
+  // Initial render + Shared backend sync + Shared URL trip check
+  applyLanguageUI();
+  initSharedBackend().finally(() => {
+    loadSharedTripFromURL();
+  });
+}
+
+init();

@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Phố &amp; Vị</string>
+    <string name="title_activity_main">Phố &amp; Vị</string>
+    <string name="package_name">vn.phovavi.app</string>
+    <string name="custom_url_scheme">vn.phovavi.app</string>
+</resources>
