@@ -144,12 +144,15 @@ function getPlaceDistanceKm(place) {
 
 function getAllPlaces() {
   const personalContributed = state.userPlaces.filter((p) => !p.isBulkCatalog);
-  const bulkCatalog = state.userPlaces.filter((p) => p.isBulkCatalog);
+  const googleTop = state.userPlaces
+    .filter((p) => p.isGoogleTop)
+    .sort((a, b) => (b.rating || 0) - (a.rating || 0) || (b.reviewCount || 0) - (a.reviewCount || 0));
+  const osmCatalog = state.userPlaces.filter((p) => p.isBulkCatalog && !p.isGoogleTop);
 
-  // Keep user's fresh submissions + 42 featured curated places on top, followed by 400+ OSM/Google catalog (deduplicated)
+  // Order: Fresh user contributions -> 42 curated flagship spots -> Google Maps 4.5+ top-rated -> OSM catalog
   const seen = new Set();
   const combined = [];
-  for (const p of [...personalContributed, ...PLACES, ...bulkCatalog]) {
+  for (const p of [...personalContributed, ...PLACES, ...googleTop, ...osmCatalog]) {
     const key = normalizeText(p.name);
     if (seen.has(key)) continue;
     seen.add(key);
@@ -351,6 +354,11 @@ function getGoogleMapsUrl(place) {
   if (!place?.coords) return 'https://www.google.com/maps';
   const [lat, lng] = place.coords;
   return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${lat},${lng}`)}`;
+}
+
+function getGoogleMapsPlaceUrl(place) {
+  const q = [place?.name, place?.address].filter(Boolean).join(', ');
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q || 'Đà Nẵng')}`;
 }
 
 function getMergedReviews(place) {
@@ -839,6 +847,7 @@ function openPlaceModal(placeId) {
   const reviews = getMergedReviews(place);
   const fallbackImg = DEFAULT_CATEGORY_IMAGES[place.category] || 'images/hero-hoian.jpg';
   const gmapsUrl = getGoogleMapsUrl(place);
+  const gmapsPlaceUrl = getGoogleMapsPlaceUrl(place);
 
   const modal = document.getElementById('place-modal');
   const body = document.getElementById('place-modal-body');
@@ -863,6 +872,9 @@ function openPlaceModal(placeId) {
         <a class="btn btn-teal btn-sm" href="${gmapsUrl}" target="_blank" rel="noopener noreferrer">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>
           ${t('btnDirectionsGmaps')}
+        </a>
+        <a class="btn btn-outline btn-sm" href="${gmapsPlaceUrl}" target="_blank" rel="noopener noreferrer">
+          ★ ${t('btnReviewsGmaps')}
         </a>
         <button class="btn btn-outline btn-sm" id="modal-fav-btn">${isFav ? t('btnSaved') : t('btnSaveFav')}</button>
         <button class="btn btn-outline btn-sm" id="modal-view-map-btn">${t('btnViewOnMap')}</button>

@@ -95,13 +95,20 @@ export async function sbListPlaces() {
     const isBulkOsm = String(row.id || '').startsWith('osm-');
     const isGmap = String(row.id || '').startsWith('gmap-');
     // Parse Google rating from contributor string like "Google Maps (4.8★)" if present
-    const gMatch = String(row.contributor || '').match(/(\d\.\d)★/);
+    const gMatch = String(row.contributor || '').match(/(\d(?:\.\d)?)★/);
+    const revMatch = String(row.subtitle || '').match(/\(([\d.,]+)\s*đánh giá/i);
     const derivedRating = gMatch ? Number(gMatch[1]) : isBulkOsm ? 4.5 : 4.9;
+    const derivedCount = revMatch
+      ? Number(revMatch[1].replace(/[.,]/g, '')) || 100
+      : isBulkOsm
+      ? 12
+      : 1;
     return {
       id: row.id,
-      isUserContributed: !isBulkOsm,
+      isUserContributed: !isBulkOsm && !isGmap,
       isCommunityShared: true,
       isBulkCatalog: isBulkOsm || isGmap,
+      isGoogleTop: isGmap,
       name: row.name,
       subtitle: row.subtitle,
       area: row.area,
@@ -112,7 +119,7 @@ export async function sbListPlaces() {
       priceRange: row.price_range,
       avgCost: row.avg_cost || 50000,
       rating: derivedRating,
-      reviewCount: isBulkOsm ? 12 : 1,
+      reviewCount: derivedCount,
       openHours: row.open_hours,
       bestTime: row.best_time,
       address: row.address,

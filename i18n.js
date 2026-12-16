@@ -46,6 +46,7 @@ export const UI_STRINGS = {
     mapOnlyHoian: 'Chỉ Hội An',
     btnDirections: 'Chỉ đường',
     btnDirectionsGmaps: 'Chỉ đường Google Maps',
+    btnReviewsGmaps: 'Xem ảnh & review Google',
     // Planner
     plannerEyebrow: 'Lập lịch trình ăn & chơi · Chia sẻ dễ dàng',
     plannerHeading: 'Kế hoạch chuyến đi của bạn',
@@ -170,6 +171,7 @@ export const UI_STRINGS = {
     mapOnlyHoian: 'Hoi An only',
     btnDirections: 'Directions',
     btnDirectionsGmaps: 'Google Maps Directions',
+    btnReviewsGmaps: 'Photos & Reviews on Google',
     // Planner
     plannerEyebrow: 'Day-by-Day Itinerary · Instant Sharing',
     plannerHeading: 'Your travel & food plan',

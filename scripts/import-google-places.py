@@ -27,17 +27,23 @@ SUPABASE_ANON_KEY = "sb_publishable_MiVkf8ZLNyEIlSIrRChuLQ_4-54__iH"
 
 PRESET_QUERIES = [
     "quán ăn ngon đặc sản Đà Nẵng",
-    "mì quảng bún chả cá ngon Đà Nẵng",
-    "bánh xèo bún mắm ngon Đà Nẵng",
-    "nhà hàng hải sản tươi ngon Đà Nẵng",
-    "quán cà phê đẹp view biển sông Hàn Đà Nẵng",
-    "ăn vặt chè kem bơ ngon Đà Nẵng",
-    "địa điểm du lịch vui chơi nổi tiếng Đà Nẵng",
+    "mì quảng ngon nổi tiếng Đà Nẵng",
+    "bún chả cá bún bò ngon Đà Nẵng",
+    "bánh xèo nem lụi bánh tráng cuốn thịt heo Đà Nẵng",
+    "nhà hàng hải sản tươi sống ngon Đà Nẵng",
+    "quán ốc ăn vặt ngon Đà Nẵng",
+    "quán chè kem bơ tráng miệng ngon Đà Nẵng",
+    "quán cà phê đẹp view biển view sông Hàn Đà Nẵng",
+    "rooftop bar chill view đẹp Đà Nẵng",
+    "địa điểm du lịch vui chơi check-in nổi tiếng Đà Nẵng",
+    "bãi biển chùa công viên thiên nhiên Đà Nẵng",
     "quán ăn ngon đặc sản phố cổ Hội An",
-    "cao lầu cơm gà bánh mì ngon Hội An",
+    "cao lầu cơm gà ngon nổi tiếng Hội An",
+    "bánh mì ngon nổi tiếng Hội An",
+    "nhà hàng quán ăn view sông đẹp Hội An",
     "quán cà phê rooftop đồng lúa đẹp Hội An",
     "nhà hàng hải sản biển An Bàng Hội An",
-    "địa điểm tham quan check-in đẹp Hội An",
+    "địa điểm tham quan check-in làng nghề Hội An",
 ]
 
 
