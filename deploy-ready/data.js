@@ -1,4 +1,4 @@
-import { EXTRA_PLACES } from './data-extra.js?v=19';
+import { EXTRA_PLACES } from './data-extra.js?v=20';
 
 export const CATEGORIES = [
   { id: 'all', label: 'Tất cả', color: '#B4432C' },
@@ -268,7 +268,7 @@ export const CORE_PLACES = [
     openHours: '08:00 – 22:00',
     bestTime: 'Chiều 15:00 – 21:00',
     address: '189 Hoàng Diệu, P. Nam Dương, Q. Hải Châu, Đà Nẵng',
-    coords: [16.0616, 108.2156],
+    coords: [16.0604, 108.2198],
     image: 'https://live.staticflickr.com/227/505500299_e1719090cf_b.jpg',
     tags: ['Tráng miệng', 'Sầu riêng tươi', 'Ăn vặt'],
     mustTry: ['Chè Thái sầu riêng đặc biệt', 'Rau câu dừa phô mai', 'Tàu hũ sầu riêng'],

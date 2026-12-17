@@ -1,4 +1,4 @@
-import { AREAS, CATEGORIES, DEFAULT_JOURNAL, DEFAULT_TRIP, PLACES, TIME_SLOTS, TRIP_TEMPLATES } from './data.js?v=19';
+import { AREAS, CATEGORIES, DEFAULT_JOURNAL, DEFAULT_TRIP, PLACES, TIME_SLOTS, TRIP_TEMPLATES } from './data.js?v=20';
 import {
   AREA_LABELS_EN,
   CATEGORY_LABELS_EN,
@@ -6,7 +6,7 @@ import {
   TEMPLATE_EN,
   TIME_SLOT_LABELS_EN,
   UI_STRINGS,
-} from './i18n.js?v=19';
+} from './i18n.js?v=20';
 import {
   ADMIN_PIN,
   clearRuntimeSupabaseConfig,
@@ -25,7 +25,7 @@ import {
   sbUpsertPlace,
   SUPABASE_SCHEMA_SQL,
   testSupabaseConnection,
-} from './supabase-config.js?v=19';
+} from './supabase-config.js?v=20';
 
 const STORAGE_KEYS = {
   favorites: 'phovavi_favorites_v1',
@@ -530,10 +530,36 @@ function getPlaceById(id) {
   return getAllPlaces().find((p) => p.id === id);
 }
 
+function hasSpecificStreetAddress(address) {
+  const s = String(address || '').trim();
+  if (!s || s.length < 10) return false;
+  const norm = normalizeText(s);
+  return (
+    /\d/.test(s) ||
+    /\b(duong|pho|kiet|hem|lo|bai|ban dao|cho|cau|deo|lang|chua|bao tang|thon|khu|cong vien|ba na|ngu hanh son|son tra)\b/.test(
+      norm
+    )
+  );
+}
+
 function getGoogleMapsUrl(place) {
-  if (!place?.coords) return 'https://www.google.com/maps';
-  const [lat, lng] = place.coords;
-  return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${lat},${lng}`)}`;
+  if (!place) return 'https://www.google.com/maps';
+  const addr = String(place.address || '').trim();
+  const name = String(place.name || '').trim();
+
+  // Prefer Place Name + Street Address so Google Maps snaps to the exact official place pin
+  // rather than a random neighboring shop at approximate decimal coordinates.
+  if (addr && (!place.isBulkCatalog || hasSpecificStreetAddress(addr))) {
+    const dest = [name, addr].filter(Boolean).join(', ');
+    return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(dest)}`;
+  }
+
+  if (Array.isArray(place.coords) && place.coords.length === 2) {
+    const [lat, lng] = place.coords;
+    return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${lat},${lng}`)}`;
+  }
+
+  return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(name || 'Đà Nẵng')}`;
 }
 
 function getGoogleMapsPlaceUrl(place) {
@@ -3737,7 +3763,7 @@ function init() {
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
     window.addEventListener('load', () => {
       navigator.serviceWorker
-        .register('./sw.js?v=19', { updateViaCache: 'none' })
+        .register('./sw.js?v=20', { updateViaCache: 'none' })
         .then((reg) => reg.update().catch(() => {}))
         .catch(() => {});
     });
