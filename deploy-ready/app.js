@@ -1,4 +1,4 @@
-import { AREAS, CATEGORIES, DEFAULT_JOURNAL, DEFAULT_TRIP, PLACES, TIME_SLOTS, TRIP_TEMPLATES } from './data.js?v=20';
+import { AREAS, CATEGORIES, DEFAULT_JOURNAL, DEFAULT_TRIP, PLACES, TIME_SLOTS, TRIP_TEMPLATES } from './data.js?v=21';
 import {
   AREA_LABELS_EN,
   CATEGORY_LABELS_EN,
@@ -6,7 +6,7 @@ import {
   TEMPLATE_EN,
   TIME_SLOT_LABELS_EN,
   UI_STRINGS,
-} from './i18n.js?v=20';
+} from './i18n.js?v=21';
 import {
   ADMIN_PIN,
   clearRuntimeSupabaseConfig,
@@ -25,7 +25,7 @@ import {
   sbUpsertPlace,
   SUPABASE_SCHEMA_SQL,
   testSupabaseConnection,
-} from './supabase-config.js?v=20';
+} from './supabase-config.js?v=21';
 
 const STORAGE_KEYS = {
   favorites: 'phovavi_favorites_v1',
@@ -3279,20 +3279,105 @@ function init() {
     }
   });
 
-  // Search & Sort
+  // Search & Sort + Live Autocomplete Dropdown
   const searchInput = document.getElementById('search-input');
   const searchClear = document.getElementById('search-clear');
+  const searchSuggestions = document.getElementById('search-suggestions');
+
+  const hideSearchSuggestions = () => {
+    searchSuggestions?.classList.add('hidden');
+  };
+
+  const renderSearchSuggestions = () => {
+    if (!searchSuggestions) return;
+    const raw = searchInput.value.trim();
+    if (!raw) {
+      hideSearchSuggestions();
+      return;
+    }
+    const q = normalizeText(raw);
+    const matches = getFilteredPlaces().sort((a, b) => {
+      const aName = normalizeText(a.name);
+      const bName = normalizeText(b.name);
+      const aScore = aName.startsWith(q) ? 0 : aName.includes(q) ? 1 : 2;
+      const bScore = bName.startsWith(q) ? 0 : bName.includes(q) ? 1 : 2;
+      return aScore - bScore;
+    });
+
+    if (!matches.length) {
+      searchSuggestions.innerHTML = `<div class="search-sugg-empty">Không tìm thấy quán nào khớp "${escapeHTML(raw)}".</div>`;
+      searchSuggestions.classList.remove('hidden');
+      return;
+    }
+
+    const top = matches.slice(0, 6);
+    searchSuggestions.innerHTML =
+      top
+        .map((p) => {
+          const stats = getPlaceStats(p);
+          const st = getOpenStatus(p.openHours);
+          const fallbackImg = DEFAULT_CATEGORY_IMAGES[p.category] || 'images/hero-hoian.jpg';
+          return `
+            <button type="button" class="search-sugg-item" data-sugg-id="${escapeHTML(p.id)}">
+              <img class="search-sugg-thumb" src="${p.image}" alt="${escapeHTML(p.name)}" onerror="this.onerror=null;this.src='${fallbackImg}';" />
+              <div class="search-sugg-info">
+                <div class="search-sugg-name">${escapeHTML(p.name)}</div>
+                <div class="search-sugg-meta">★ ${stats.rating} · ${escapeHTML(p.areaLabel)} · ${escapeHTML(p.priceRange)}</div>
+              </div>
+              <span class="open-status-pill is-${st.statusClass}">● ${st.label}</span>
+            </button>
+          `;
+        })
+        .join('') +
+      `<button type="button" class="search-sugg-footer" id="search-sugg-scroll-btn">Xem tất cả ${matches.length} kết quả bên dưới ↓</button>`;
+    searchSuggestions.classList.remove('hidden');
+  };
+
   searchInput.addEventListener('input', () => {
     state.search = searchInput.value;
     state.visibleCount = PAGE_SIZE;
     searchClear.classList.toggle('hidden', state.search.length === 0);
     renderPlacesGrid();
+    renderSearchSuggestions();
   });
+
+  searchInput.addEventListener('focus', () => {
+    if (searchInput.value.trim()) renderSearchSuggestions();
+  });
+
+  searchInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      hideSearchSuggestions();
+      document.getElementById('results-count')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } else if (e.key === 'Escape') {
+      hideSearchSuggestions();
+    }
+  });
+
+  searchSuggestions?.addEventListener('click', (e) => {
+    const item = e.target.closest('[data-sugg-id]');
+    if (item) {
+      hideSearchSuggestions();
+      openPlaceModal(item.dataset.suggId);
+      return;
+    }
+    if (e.target.closest('#search-sugg-scroll-btn')) {
+      hideSearchSuggestions();
+      document.getElementById('results-count')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  });
+
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('.search-box')) hideSearchSuggestions();
+  });
+
   searchClear.addEventListener('click', () => {
     state.search = '';
     state.visibleCount = PAGE_SIZE;
     searchInput.value = '';
     searchClear.classList.add('hidden');
+    hideSearchSuggestions();
     renderPlacesGrid();
     searchInput.focus();
   });
@@ -3763,7 +3848,7 @@ function init() {
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
     window.addEventListener('load', () => {
       navigator.serviceWorker
-        .register('./sw.js?v=20', { updateViaCache: 'none' })
+        .register('./sw.js?v=21', { updateViaCache: 'none' })
         .then((reg) => reg.update().catch(() => {}))
         .catch(() => {});
     });

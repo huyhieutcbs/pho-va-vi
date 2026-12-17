@@ -2630,6 +2630,95 @@ body.dark-theme .leaflet-popup-tip {
   background: rgba(220, 38, 38, 0.1);
 }
 
+/* ==================== LIVE SEARCH SUGGESTIONS DROPDOWN ==================== */
+.search-suggestions {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  z-index: 60;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.18);
+  overflow: hidden;
+  max-height: 380px;
+  overflow-y: auto;
+}
+
+.search-sugg-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.search-sugg-item:hover {
+  background: var(--surface-alt);
+}
+
+.search-sugg-thumb {
+  width: 48px;
+  height: 38px;
+  object-fit: cover;
+  border-radius: 8px;
+  flex-shrink: 0;
+  background: var(--surface-alt);
+}
+
+.search-sugg-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.search-sugg-name {
+  font-weight: 700;
+  font-size: 0.9rem;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.search-sugg-meta {
+  font-size: 0.76rem;
+  color: var(--ink-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.search-sugg-footer {
+  width: 100%;
+  padding: 9px 12px;
+  border: none;
+  background: var(--surface-alt);
+  color: var(--primary);
+  font-weight: 700;
+  font-size: 0.82rem;
+  text-align: center;
+  cursor: pointer;
+}
+
+.search-sugg-footer:hover {
+  text-decoration: underline;
+}
+
+.search-sugg-empty {
+  padding: 14px;
+  text-align: center;
+  font-size: 0.85rem;
+  color: var(--ink-muted);
+}
+
 @media (max-width: 560px) {
   .admin-pending-card {
     flex-direction: column;
