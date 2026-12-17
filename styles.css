@@ -2531,6 +2531,38 @@ body.dark-theme .leaflet-popup-tip {
   background: rgba(220, 38, 38, 0.08);
 }
 
+.admin-edit-badge {
+  display: inline-block;
+  margin-bottom: 6px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--teal-soft);
+  color: var(--teal);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.admin-photo-compare {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0 8px;
+}
+
+.admin-photo-compare img {
+  width: 78px;
+  height: 58px;
+  object-fit: cover;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+}
+
+.admin-photo-compare span {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--primary);
+}
+
 @media (max-width: 560px) {
   .admin-pending-card {
     flex-direction: column;

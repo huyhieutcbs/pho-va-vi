@@ -712,6 +712,68 @@
     </div>
   </div>
 
+  <!-- ==================== SUGGEST EDIT MODAL ==================== -->
+  <div class="modal-backdrop hidden no-print" id="suggest-edit-modal" role="dialog" aria-modal="true" aria-labelledby="suggest-edit-title">
+    <div class="modal-dialog modal-md">
+      <button class="modal-close" id="close-suggest-edit-modal" aria-label="Đóng">&times;</button>
+      <div class="modal-pad">
+        <div class="section-eyebrow">Cập nhật dữ liệu quán có sẵn</div>
+        <h3 id="suggest-edit-title">Đề xuất cập nhật ảnh &amp; thông tin</h3>
+        <p class="form-hint" id="se-target-name-hint" style="margin-bottom:14px;"></p>
+
+        <form id="suggest-edit-form" class="contribute-form">
+          <input type="hidden" id="se-target-id" />
+
+          <div class="form-group">
+            <label for="se-photo">Tải ảnh chụp thật mới cho quán (tùy chọn — tự động nén nhẹ)</label>
+            <input type="file" id="se-photo" accept="image/*" class="file-input" />
+            <div class="photo-preview-box hidden" id="se-photo-preview-box">
+              <img id="se-photo-preview-img" alt="Xem trước ảnh cập nhật" />
+              <span id="se-photo-preview-info"></span>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="se-subtitle">Mô tả ngắn / món nổi bật *</label>
+            <input type="text" id="se-subtitle" required />
+          </div>
+
+          <div class="form-row-2">
+            <div class="form-group">
+              <label for="se-price-range">Khoảng giá</label>
+              <input type="text" id="se-price-range" />
+            </div>
+            <div class="form-group">
+              <label for="se-hours">Giờ mở cửa</label>
+              <input type="text" id="se-hours" />
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="se-address">Địa chỉ chi tiết *</label>
+            <input type="text" id="se-address" required />
+          </div>
+
+          <div class="form-group">
+            <label for="se-tip">Mẹo bản địa / thông tin bổ sung</label>
+            <textarea id="se-tip" rows="2"></textarea>
+          </div>
+
+          <div class="form-group">
+            <label for="se-contributor">Tên của bạn (người cập nhật)</label>
+            <input type="text" id="se-contributor" placeholder="Vd: Minh Anh, Khách trải nghiệm..." />
+          </div>
+
+          <p class="form-hint moderation-hint" id="se-moderation-hint">
+            Đề xuất cập nhật sẽ giữ nguyên toàn bộ đánh giá &amp; yêu thích cũ của quán và hiển thị công khai sau khi quản trị viên duyệt.
+          </p>
+
+          <button type="submit" class="btn btn-primary full-width" id="se-submit-btn">Gửi đề xuất cập nhật</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
   <!-- ==================== ADMIN MODERATION MODAL ==================== -->
   <div class="modal-backdrop hidden no-print" id="admin-modal" role="dialog" aria-modal="true" aria-labelledby="admin-modal-title">
     <div class="modal-dialog modal-md">
@@ -766,6 +828,6 @@
   </nav>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-  <script type="module" src="app.js?v=17"></script>
+  <script type="module" src="app.js?v=18"></script>
 </body>
 </html>

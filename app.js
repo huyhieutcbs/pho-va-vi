@@ -1,4 +1,4 @@
-import { AREAS, CATEGORIES, DEFAULT_JOURNAL, DEFAULT_TRIP, PLACES, TIME_SLOTS, TRIP_TEMPLATES } from './data.js?v=17';
+import { AREAS, CATEGORIES, DEFAULT_JOURNAL, DEFAULT_TRIP, PLACES, TIME_SLOTS, TRIP_TEMPLATES } from './data.js?v=18';
 import {
   AREA_LABELS_EN,
   CATEGORY_LABELS_EN,
@@ -6,10 +6,11 @@ import {
   TEMPLATE_EN,
   TIME_SLOT_LABELS_EN,
   UI_STRINGS,
-} from './i18n.js?v=17';
+} from './i18n.js?v=18';
 import {
   ADMIN_PIN,
   clearRuntimeSupabaseConfig,
+  EDIT_TAG_PREFIX,
   getActiveSupabaseConfig,
   isSupabaseConfigured,
   PENDING_TAG,
@@ -20,9 +21,10 @@ import {
   sbDeletePlace,
   sbListPlaces,
   sbListReviews,
+  sbUpsertPlace,
   SUPABASE_SCHEMA_SQL,
   testSupabaseConnection,
-} from './supabase-config.js?v=17';
+} from './supabase-config.js?v=18';
 
 const STORAGE_KEYS = {
   favorites: 'phovavi_favorites_v1',
@@ -85,6 +87,7 @@ let pickerMap = null;
 let pickerMarker = null;
 let deferredInstallPrompt = null;
 let pendingCompressedPhoto = null;
+let pendingEditCompressedPhoto = null;
 
 /* ==================== UTILITIES ==================== */
 function loadJSON(key, fallback) {
@@ -209,20 +212,48 @@ function getPendingPlaces() {
 }
 
 function getVisibleTags(tags) {
-  return (tags || []).filter((tag) => tag !== PENDING_TAG);
+  return (tags || []).filter((tag) => tag !== PENDING_TAG && !String(tag).startsWith(EDIT_TAG_PREFIX));
 }
 
 function getAllPlaces() {
-  const personalContributed = state.userPlaces.filter((p) => !p.isBulkCatalog && !isPlacePending(p));
+  const curatedIds = new Set(PLACES.map((p) => p.id));
+  const curatedOverrides = new Map();
+  for (const p of state.userPlaces) {
+    if (!isPlacePending(p) && curatedIds.has(p.id)) {
+      curatedOverrides.set(p.id, p);
+    }
+  }
+
+  const mergedCurated = PLACES.map((base) => {
+    const ov = curatedOverrides.get(base.id);
+    if (!ov) return base;
+    return {
+      ...base,
+      image: ov.image || base.image,
+      subtitle: ov.subtitle || base.subtitle,
+      priceRange: ov.priceRange || base.priceRange,
+      openHours: ov.openHours || base.openHours,
+      address: ov.address || base.address,
+      localTip: ov.localTip || base.localTip,
+      description: ov.description || base.description,
+      contributor: ov.contributor || base.contributor,
+    };
+  });
+
+  const personalContributed = state.userPlaces.filter(
+    (p) => !p.isBulkCatalog && !isPlacePending(p) && !curatedIds.has(p.id)
+  );
   const googleTop = state.userPlaces
-    .filter((p) => p.isGoogleTop && !isPlacePending(p))
+    .filter((p) => p.isGoogleTop && !isPlacePending(p) && !curatedIds.has(p.id))
     .sort((a, b) => (b.rating || 0) - (a.rating || 0) || (b.reviewCount || 0) - (a.reviewCount || 0));
-  const osmCatalog = state.userPlaces.filter((p) => p.isBulkCatalog && !p.isGoogleTop && !isPlacePending(p));
+  const osmCatalog = state.userPlaces.filter(
+    (p) => p.isBulkCatalog && !p.isGoogleTop && !isPlacePending(p) && !curatedIds.has(p.id)
+  );
 
   // Order: Fresh user contributions -> 42 curated flagship spots -> Google Maps 4.5+ top-rated -> OSM catalog
   const seen = new Set();
   const combined = [];
-  for (const p of [...personalContributed, ...PLACES, ...googleTop, ...osmCatalog]) {
+  for (const p of [...personalContributed, ...mergedCurated, ...googleTop, ...osmCatalog]) {
     const key = normalizeText(p.name);
     if (seen.has(key)) continue;
     seen.add(key);
@@ -585,6 +616,28 @@ async function persistApprovePlace(place) {
     }
   }
   return approvedPlace;
+}
+
+async function persistUpsertPlace(place) {
+  const cleanPlace = { ...place, tags: getVisibleTags(place.tags), isPending: false, editTargetId: null };
+  if (state.backendMode === 'supabase') {
+    return await sbUpsertPlace(cleanPlace);
+  }
+  if (state.backendMode === 'sqlite') {
+    try {
+      await fetch(`/api/places/${encodeURIComponent(place.id)}`, { method: 'DELETE' });
+    } catch {}
+    const res = await fetch('/api/places', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(cleanPlace),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      return data.place || cleanPlace;
+    }
+  }
+  return cleanPlace;
 }
 
 async function persistNewReview(placeId, reviewObj) {
@@ -970,6 +1023,7 @@ function openPlaceModal(placeId) {
         </a>
         <button class="btn btn-outline btn-sm" id="modal-fav-btn">${isFav ? t('btnSaved') : t('btnSaveFav')}</button>
         <button class="btn btn-outline btn-sm" id="modal-view-map-btn">${t('btnViewOnMap')}</button>
+        <button class="btn btn-outline btn-sm" id="modal-suggest-edit-btn">✏️ Cập nhật ảnh / thông tin</button>
         ${
           place.isUserContributed
             ? `<button class="btn btn-danger-ghost btn-sm" id="modal-delete-user-place">${t('btnDeleteUserPlace')}</button>`
@@ -1093,6 +1147,11 @@ function openPlaceModal(placeId) {
     state.selectedMapPlaceId = place.id;
     switchTab('map');
     setTimeout(() => focusPlaceOnMap(place.id), 180);
+  });
+
+  document.getElementById('modal-suggest-edit-btn')?.addEventListener('click', () => {
+    closePlaceModal();
+    openSuggestEditModal(place.id);
   });
 
   document.getElementById('modal-delete-user-place')?.addEventListener('click', async () => {
@@ -2077,6 +2136,93 @@ function closeAdminModal() {
   document.body.style.overflow = '';
 }
 
+function openSuggestEditModal(placeId) {
+  const place = getPlaceById(placeId);
+  const modal = document.getElementById('suggest-edit-modal');
+  if (!place || !modal) return;
+
+  pendingEditCompressedPhoto = null;
+  document.getElementById('se-target-id').value = place.id;
+  document.getElementById('se-target-name-hint').innerHTML = `Đang cập nhật cho: <strong>${escapeHTML(place.name)}</strong>`;
+  document.getElementById('se-subtitle').value = place.subtitle || '';
+  document.getElementById('se-price-range').value = place.priceRange || '';
+  document.getElementById('se-hours').value = place.openHours || '';
+  document.getElementById('se-address').value = place.address || '';
+  document.getElementById('se-tip').value = place.localTip || '';
+  document.getElementById('se-contributor').value = '';
+  const photoInput = document.getElementById('se-photo');
+  if (photoInput) photoInput.value = '';
+  const previewBox = document.getElementById('se-photo-preview-box');
+  previewBox?.classList.add('hidden');
+
+  const hintEl = document.getElementById('se-moderation-hint');
+  const submitBtn = document.getElementById('se-submit-btn');
+  if (state.isAdmin) {
+    if (hintEl) hintEl.textContent = 'Đang ở chế độ Quản trị — ảnh và thông tin sẽ cập nhật trực tiếp vào quán gốc ngay lập tức.';
+    if (submitBtn) submitBtn.textContent = 'Cập nhật trực tiếp quán này';
+  } else {
+    if (hintEl)
+      hintEl.textContent =
+        'Đề xuất cập nhật sẽ giữ nguyên toàn bộ đánh giá & yêu thích cũ của quán và hiển thị công khai sau khi quản trị viên duyệt.';
+    if (submitBtn) submitBtn.textContent = 'Gửi đề xuất cập nhật';
+  }
+
+  modal.classList.remove('hidden');
+  document.body.style.overflow = 'hidden';
+}
+
+function closeSuggestEditModal() {
+  const modal = document.getElementById('suggest-edit-modal');
+  if (!modal) return;
+  modal.classList.add('hidden');
+  document.body.style.overflow = '';
+}
+
+async function applyPlaceUpdate(targetPlace, updates) {
+  const merged = {
+    ...targetPlace,
+    image: updates.image || targetPlace.image,
+    subtitle: updates.subtitle || targetPlace.subtitle,
+    priceRange: updates.priceRange || targetPlace.priceRange,
+    openHours: updates.openHours || targetPlace.openHours,
+    address: updates.address || targetPlace.address,
+    localTip: updates.localTip ?? targetPlace.localTip ?? '',
+    description: updates.description || updates.subtitle || targetPlace.description,
+    contributor: updates.contributor || targetPlace.contributor || 'Cộng đồng',
+    id: targetPlace.id,
+    tags: getVisibleTags(targetPlace.tags),
+    isPending: false,
+    editTargetId: null,
+  };
+
+  let saved = merged;
+  try {
+    saved = await persistUpsertPlace(merged);
+  } catch {
+    // Keep merged locally if offline
+  }
+
+  const normalizedSaved = {
+    ...merged,
+    ...saved,
+    id: targetPlace.id,
+    isBulkCatalog: Boolean(targetPlace.isBulkCatalog),
+    isGoogleTop: Boolean(targetPlace.isGoogleTop),
+    isPending: false,
+    editTargetId: null,
+    tags: getVisibleTags(merged.tags),
+  };
+
+  const existingIdx = state.userPlaces.findIndex((p) => p.id === targetPlace.id);
+  if (existingIdx >= 0) {
+    state.userPlaces[existingIdx] = normalizedSaved;
+  } else {
+    state.userPlaces.unshift(normalizedSaved);
+  }
+  saveJSON(STORAGE_KEYS.userPlaces, state.userPlaces);
+  return normalizedSaved;
+}
+
 function renderAdminPanel() {
   const pinBox = document.getElementById('admin-pin-box');
   const panelBody = document.getElementById('admin-panel-body');
@@ -2090,11 +2236,11 @@ function renderAdminPanel() {
 
   const pending = getPendingPlaces();
   if (summaryEl) {
-    summaryEl.textContent = `Đang có ${pending.length} quán chờ duyệt`;
+    summaryEl.textContent = `Đang có ${pending.length} mục chờ duyệt`;
   }
 
   if (!pending.length) {
-    listEl.innerHTML = `<div class="empty-state" style="padding:28px 16px;"><h3>Không có quán nào chờ duyệt</h3><p>Khi khách hàng đóng góp quán mới, quán sẽ xuất hiện tại đây để bạn kiểm duyệt trước khi hiển thị công khai.</p></div>`;
+    listEl.innerHTML = `<div class="empty-state" style="padding:28px 16px;"><h3>Không có mục nào chờ duyệt</h3><p>Khi khách hàng đóng góp quán mới hoặc đề xuất cập nhật ảnh/thông tin, mục đó sẽ xuất hiện tại đây để bạn kiểm duyệt.</p></div>`;
     return;
   }
 
@@ -2102,16 +2248,34 @@ function renderAdminPanel() {
     .map((p) => {
       const cat = getCategoryMeta(p.category);
       const fallbackImg = DEFAULT_CATEGORY_IMAGES[p.category] || 'images/hero-hoian.jpg';
+      const orig = p.editTargetId ? getPlaceById(p.editTargetId) : null;
+      const isEdit = Boolean(p.editTargetId);
+      const photoChanged = Boolean(orig && p.image && p.image !== orig.image);
+
       return `
         <div class="admin-pending-card" data-pending-id="${escapeHTML(p.id)}">
-          <img class="admin-pending-thumb" src="${p.image}" alt="${escapeHTML(p.name)}" onerror="this.onerror=null;this.src='${fallbackImg}';" />
+          ${
+            !photoChanged
+              ? `<img class="admin-pending-thumb" src="${p.image}" alt="${escapeHTML(p.name)}" onerror="this.onerror=null;this.src='${fallbackImg}';" />`
+              : ''
+          }
           <div class="admin-pending-info">
+            ${isEdit ? `<span class="admin-edit-badge">✏️ Đề xuất cập nhật quán có sẵn</span>` : ''}
             <h4>${escapeHTML(p.name)}</h4>
-            <p class="admin-pending-meta">${escapeHTML(cat.label)} · ${escapeHTML(p.areaLabel || '')} · ${escapeHTML(p.priceRange || '')}</p>
+            ${
+              photoChanged
+                ? `<div class="admin-photo-compare">
+                    <img src="${orig.image}" alt="Ảnh cũ" title="Ảnh cũ" onerror="this.onerror=null;this.src='${fallbackImg}';" />
+                    <span>→</span>
+                    <img src="${p.image}" alt="Ảnh mới" title="Ảnh mới" onerror="this.onerror=null;this.src='${fallbackImg}';" />
+                  </div>`
+                : ''
+            }
+            <p class="admin-pending-meta">${escapeHTML(cat.label)} · ${escapeHTML(p.areaLabel || '')} · ${escapeHTML(p.priceRange || '')} · ${escapeHTML(p.openHours || '')}</p>
             <p class="admin-pending-meta">Đề xuất bởi: <strong>${escapeHTML(p.contributor || 'Cộng đồng')}</strong> · ${escapeHTML(p.address || '')}</p>
             <p class="admin-pending-desc">${escapeHTML(p.subtitle || p.description || '')}</p>
             <div class="admin-pending-actions">
-              <button type="button" class="btn btn-teal btn-sm" data-approve-place="${escapeHTML(p.id)}">✓ Duyệt công khai</button>
+              <button type="button" class="btn btn-teal btn-sm" data-approve-place="${escapeHTML(p.id)}">${isEdit ? '✓ Duyệt cập nhật' : '✓ Duyệt công khai'}</button>
               <button type="button" class="btn btn-danger-outline btn-sm" data-reject-place="${escapeHTML(p.id)}">✕ Từ chối &amp; Xóa</button>
             </div>
           </div>
@@ -2126,6 +2290,31 @@ async function approvePendingPlace(placeId) {
   if (idx === -1) return;
   const target = state.userPlaces[idx];
   try {
+    if (target.editTargetId) {
+      const original = getPlaceById(target.editTargetId);
+      if (original) {
+        await applyPlaceUpdate(original, {
+          image: target.image,
+          subtitle: target.subtitle,
+          priceRange: target.priceRange,
+          openHours: target.openHours,
+          address: target.address,
+          localTip: target.localTip,
+          description: target.description,
+          contributor: target.contributor,
+        });
+      }
+      try {
+        await persistDeletePlace(target.id);
+      } catch {}
+      state.userPlaces = state.userPlaces.filter((p) => p.id !== target.id);
+      saveJSON(STORAGE_KEYS.userPlaces, state.userPlaces);
+      refreshAllViews();
+      renderAdminPanel();
+      showToast(`Đã duyệt cập nhật cho "${original?.name || target.name}" — giữ nguyên đánh giá & yêu thích cũ!`);
+      return;
+    }
+
     const approved = await persistApprovePlace(target);
     state.userPlaces[idx] = { ...approved, isPending: false, tags: getVisibleTags(approved.tags) };
     saveJSON(STORAGE_KEYS.userPlaces, state.userPlaces);
@@ -3142,6 +3331,111 @@ function init() {
     }
   });
 
+  // Suggest Edit Modal Controls & Photo Compression
+  const sePhotoInput = document.getElementById('se-photo');
+  const sePreviewBox = document.getElementById('se-photo-preview-box');
+  const sePreviewImg = document.getElementById('se-photo-preview-img');
+  const sePreviewInfo = document.getElementById('se-photo-preview-info');
+
+  sePhotoInput?.addEventListener('change', async () => {
+    const file = sePhotoInput.files?.[0];
+    if (!file) {
+      pendingEditCompressedPhoto = null;
+      sePreviewBox?.classList.add('hidden');
+      return;
+    }
+    if (sePreviewBox && sePreviewInfo) {
+      sePreviewBox.classList.remove('hidden');
+      sePreviewInfo.textContent = 'Đang tự động nén ảnh...';
+    }
+    const result = await compressImageFile(file, { maxWidth: 960, maxHeight: 960, quality: 0.78 });
+    if (result?.dataUrl) {
+      pendingEditCompressedPhoto = result;
+      if (sePreviewImg) sePreviewImg.src = result.dataUrl;
+      if (sePreviewInfo) {
+        const dims = result.width && result.height ? ` (${result.width}×${result.height})` : '';
+        sePreviewInfo.textContent = `Đã nén nhẹ: ${result.originalKB} KB → ${result.compressedKB} KB${dims}`;
+      }
+    } else {
+      pendingEditCompressedPhoto = null;
+      sePreviewBox?.classList.add('hidden');
+    }
+  });
+
+  document.getElementById('close-suggest-edit-modal')?.addEventListener('click', closeSuggestEditModal);
+  document.getElementById('suggest-edit-modal')?.addEventListener('click', (e) => {
+    if (e.target.id === 'suggest-edit-modal') closeSuggestEditModal();
+  });
+
+  document.getElementById('suggest-edit-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const targetId = document.getElementById('se-target-id').value;
+    const original = getPlaceById(targetId);
+    if (!original) return;
+
+    const subtitle = document.getElementById('se-subtitle').value.trim() || original.subtitle;
+    const priceRange = document.getElementById('se-price-range').value.trim() || original.priceRange;
+    const openHours = document.getElementById('se-hours').value.trim() || original.openHours;
+    const address = document.getElementById('se-address').value.trim() || original.address;
+    const localTip = document.getElementById('se-tip').value.trim();
+    const contributor = document.getElementById('se-contributor').value.trim() || 'Thành viên cộng đồng';
+
+    let newImage = pendingEditCompressedPhoto?.dataUrl || null;
+    if (!newImage && sePhotoInput?.files?.[0]) {
+      const compressed = await compressImageFile(sePhotoInput.files[0], { maxWidth: 960, maxHeight: 960, quality: 0.78 });
+      newImage = compressed?.dataUrl || null;
+    }
+
+    const updates = {
+      image: newImage || original.image,
+      subtitle,
+      priceRange,
+      openHours,
+      address,
+      localTip: localTip || original.localTip || '',
+      description: subtitle + (localTip ? ` — ${localTip}` : ''),
+      contributor,
+    };
+
+    if (state.isAdmin) {
+      await applyPlaceUpdate(original, updates);
+      pendingEditCompressedPhoto = null;
+      closeSuggestEditModal();
+      refreshAllViews();
+      showToast(`Đã cập nhật trực tiếp ảnh & thông tin cho "${original.name}"!`);
+      return;
+    }
+
+    const proposal = {
+      ...original,
+      ...updates,
+      id: 'edit-' + Date.now(),
+      isUserContributed: true,
+      isCommunityShared: state.backendMode !== 'local',
+      isBulkCatalog: false,
+      isGoogleTop: false,
+      isPending: true,
+      editTargetId: original.id,
+      tags: ['Đề xuất cập nhật', PENDING_TAG, EDIT_TAG_PREFIX + original.id],
+    };
+
+    let savedProposal = proposal;
+    try {
+      savedProposal = await persistNewPlace(proposal);
+      savedProposal.isPending = true;
+      savedProposal.editTargetId = original.id;
+    } catch {
+      // Fallback to localStorage
+    }
+
+    state.userPlaces.unshift(savedProposal);
+    saveJSON(STORAGE_KEYS.userPlaces, state.userPlaces);
+    pendingEditCompressedPhoto = null;
+    closeSuggestEditModal();
+    refreshAllViews();
+    showToast(`Đã gửi đề xuất cập nhật cho "${original.name}"! Chờ quản trị viên duyệt.`);
+  });
+
   // Admin Moderation Modal Controls
   document.getElementById('open-admin-btn')?.addEventListener('click', openAdminModal);
   document.getElementById('close-admin-modal')?.addEventListener('click', closeAdminModal);
@@ -3222,6 +3516,7 @@ function init() {
       closeCloudModal();
       closeGmapsImportModal();
       closeAdminModal();
+      closeSuggestEditModal();
     }
   });
 
@@ -3229,7 +3524,7 @@ function init() {
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
     window.addEventListener('load', () => {
       navigator.serviceWorker
-        .register('./sw.js?v=17', { updateViaCache: 'none' })
+        .register('./sw.js?v=18', { updateViaCache: 'none' })
         .then((reg) => reg.update().catch(() => {}))
         .catch(() => {});
     });

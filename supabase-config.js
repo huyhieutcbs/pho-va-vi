@@ -10,6 +10,7 @@
 const RUNTIME_KEY = 'phovavi_supabase_runtime_v1';
 
 export const PENDING_TAG = '__pending__';
+export const EDIT_TAG_PREFIX = '__edit__:';
 export const ADMIN_PIN = '2026';
 
 export const SUPABASE_CONFIG = {
@@ -108,6 +109,8 @@ export async function sbListPlaces() {
       : 1;
     const tagsList = Array.isArray(row.tags) ? row.tags : ['Cộng đồng đề xuất'];
     const isPending = tagsList.includes(PENDING_TAG);
+    const editTag = tagsList.find((t) => typeof t === 'string' && t.startsWith(EDIT_TAG_PREFIX));
+    const editTargetId = editTag ? editTag.slice(EDIT_TAG_PREFIX.length) : null;
     return {
       id: row.id,
       isUserContributed: !isBulkOsm && !isGmap,
@@ -115,6 +118,7 @@ export async function sbListPlaces() {
       isBulkCatalog: isBulkOsm || isGmap,
       isGoogleTop: isGmap,
       isPending,
+      editTargetId,
       name: row.name,
       subtitle: row.subtitle,
       area: row.area,
@@ -211,6 +215,47 @@ export async function sbApprovePlace(place) {
   // Fallback for Supabase projects with DELETE + INSERT RLS policies enabled
   await sbDeletePlace(place.id);
   return await sbCreatePlace(approvedPlace);
+}
+
+export async function sbUpsertPlace(place) {
+  const cfg = getActiveSupabaseConfig();
+  const cleanTags = (place.tags || []).filter((t) => t !== PENDING_TAG && !String(t).startsWith(EDIT_TAG_PREFIX));
+  const cleanPlace = { ...place, tags: cleanTags, isPending: false, editTargetId: null };
+
+  // Try PATCH first (if row exists and UPDATE RLS is enabled)
+  try {
+    const patchRes = await fetch(`${cfg.url}/rest/v1/places?id=eq.${encodeURIComponent(place.id)}`, {
+      method: 'PATCH',
+      headers: supabaseHeaders(cfg.anonKey, { Prefer: 'return=representation' }),
+      body: JSON.stringify({
+        image: cleanPlace.image,
+        subtitle: cleanPlace.subtitle,
+        price_range: cleanPlace.priceRange,
+        open_hours: cleanPlace.openHours,
+        address: cleanPlace.address,
+        local_tip: cleanPlace.localTip || '',
+        description: cleanPlace.description || cleanPlace.subtitle,
+        tags: cleanTags,
+        contributor: cleanPlace.contributor || 'Cộng đồng',
+      }),
+    });
+    if (patchRes.ok) {
+      const updated = await patchRes.json().catch(() => []);
+      if (Array.isArray(updated) && updated.length > 0) {
+        return cleanPlace;
+      }
+    }
+  } catch {
+    // Fallback below
+  }
+
+  // Fallback: DELETE (ignore if row doesn't exist yet, e.g. curated place override) + POST with exact same id
+  try {
+    await sbDeletePlace(place.id);
+  } catch {
+    // Row may not exist in Supabase yet
+  }
+  return await sbCreatePlace(cleanPlace);
 }
 
 export async function sbListReviews() {

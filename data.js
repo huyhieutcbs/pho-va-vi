@@ -1,4 +1,4 @@
-import { EXTRA_PLACES } from './data-extra.js?v=17';
+import { EXTRA_PLACES } from './data-extra.js?v=18';
 
 export const CATEGORIES = [
   { id: 'all', label: 'Tất cả', color: '#B4432C' },
