@@ -68,6 +68,7 @@ BUCKET_SOURCES = {
         "wm_cats": ["Vegetarian_cuisine", "Tofu_dishes"],
         "ov": ["vegetarian tofu dish", "vegan tofu bowl", "stir fried tofu vegetables", "vietnamese vegetarian food", "vegan noodle tofu"],
         "must_words": ["vegetarian", "vegan", "tofu", "tempeh", "chay"],
+        "bad_words": ["burger", "pizza", "club", "meeting", "madebydasha", "sanamente"],
     },
     "seafood": {
         "wm_cats": ["Seafood_of_Vietnam"],
@@ -180,22 +181,23 @@ def check_url_ok(url: str) -> bool:
 
 def has_word(norm: str, words: list[str] | tuple[str, ...]) -> bool:
     for w in words:
-        if re.search(rf"(?<![a-z0-9._-]){re.escape(w)}(?![a-z0-9])", norm):
+        if re.search(rf"(?<![a-z0-9.]){re.escape(w)}(?![a-z0-9])", norm):
             return True
     return False
 
 
-def title_is_clean(title: str, must_words: list[str] | None = None) -> bool:
+def title_is_clean(title: str, must_words: list[str] | None = None, bad_words: list[str] | None = None) -> bool:
     if not title or BAD_TITLE_RE.search(title):
         return False
-    if must_words:
-        norm = normalize_text(title)
-        if not has_word(norm, must_words):
-            return False
+    norm = normalize_text(title)
+    if bad_words and has_word(norm, bad_words):
+        return False
+    if must_words and not has_word(norm, must_words):
+        return False
     return True
 
 
-def wm_cat_search(cat_name: str, limit: int = 18) -> list[str]:
+def wm_cat_search(cat_name: str, limit: int = 18, bad_words: list[str] | None = None) -> list[str]:
     try:
         data = api_get(
             "https://commons.wikimedia.org/w/api.php?"
@@ -216,7 +218,7 @@ def wm_cat_search(cat_name: str, limit: int = 18) -> list[str]:
         urls = []
         for p in data.get("query", {}).get("pages", {}).values():
             title = p.get("title", "")
-            if BAD_TITLE_RE.search(title):
+            if not title_is_clean(title, None, bad_words):
                 continue
             ii = (p.get("imageinfo") or [{}])[0]
             mime = ii.get("mime", "")
@@ -255,7 +257,7 @@ def wm_text_search(q: str, limit: int = 4) -> list[str]:
         return []
 
 
-def ov_strict_search(q: str, must_words: list[str] | None, limit: int = 16) -> list[str]:
+def ov_strict_search(q: str, must_words: list[str] | None, limit: int = 16, bad_words: list[str] | None = None) -> list[str]:
     try:
         data = api_get("https://api.openverse.org/v1/images/?" + urllib.parse.urlencode({"q": q, "page_size": limit}))
         urls = []
@@ -267,7 +269,7 @@ def ov_strict_search(q: str, must_words: list[str] | None, limit: int = 16) -> l
                 continue
             if not (u.startswith("https://live.staticflickr.com/") or u.startswith("https://upload.wikimedia.org/")):
                 continue
-            if title_is_clean(title, must_words):
+            if title_is_clean(title, must_words, bad_words):
                 urls.append(u)
         return urls
     except Exception:
@@ -275,24 +277,38 @@ def ov_strict_search(q: str, must_words: list[str] | None, limit: int = 16) -> l
 
 
 def pick_bucket(row: dict) -> str:
-    norm = normalize_text(f"{row.get('name','')} {row.get('subtitle','')}")
+    norm_name = normalize_text(row.get("name", ""))
+    sub = row.get("subtitle", "") or ""
+    cuisine_hint = normalize_text(sub.split("Phong vị:", 1)[1]) if "Phong vị:" in sub else ""
+    norm = f"{norm_name} {cuisine_hint}".strip()
     cat = row.get("category", "dac-san")
 
-    if cat == "bien-thien-nhien" or has_word(norm, ("bien", "beach", "cong vien", "park")):
+    if cat == "bien-thien-nhien":
         return "beach_nature"
     if cat == "tham-quan":
-        if has_word(norm, ("chua", "pagoda", "temple", "dinh", "mieu")):
+        if has_word(norm_name, ("bien", "beach", "cong vien", "park")):
+            return "beach_nature"
+        if has_word(norm_name, ("chua", "pagoda", "temple", "dinh", "mieu")):
             return "landmark_pagoda"
         return "landmark_heritage"
-    if cat == "hai-san" or (
-        cat != "cafe"
-        and has_word(norm, ("hai san", "seafood", "quan oc", "oc", "hau", "tom hum", "cua bien", "crab", "oyster", "shrimp", "lobster", "ghe", "muc"))
-    ):
+
+    if cat == "cafe":
+        if has_word(norm_name, ("tea", "tra", "matcha", "bakery", "cake", "banh ngot", "juice", "smoothie", "sinh to", "boba", "tiramisu")):
+            return "tea_bakery"
+        if has_word(norm_name, ("che", "kem", "ice cream", "gelato", "bingsu", "tau hu")):
+            return "dessert"
+        if has_word(norm_name, ("chay", "vegan", "vegetarian")):
+            return "vegetarian"
+        if has_word(norm_name, ("ca phe", "caphe", "phin", "sua da", "cong", "highland", "highlands", "trung", "muoi")):
+            return "viet_coffee"
+        return "modern_cafe"
+
+    if cat == "hai-san" or has_word(norm_name, ("hai san", "seafood", "quan oc", "oc", "hau", "tom hum", "cua bien", "crab", "oyster", "shrimp", "lobster", "ghe", "muc")):
         return "seafood"
-    if has_word(norm, ("banh mi", "banh my")):
-        return "banh_mi"
     if has_word(norm, ("chay", "vegan", "vegetarian")):
         return "vegetarian"
+    if has_word(norm, ("banh mi", "banh my")):
+        return "banh_mi"
     if has_word(norm, ("pizza", "italian", "pasta", "spaghetti")):
         return "pizza_italian"
     if has_word(norm, ("burger", "steak", "bistro", "french", "american")):
@@ -307,13 +323,6 @@ def pick_bucket(row: dict) -> str:
         return "hotpot_bbq"
     if has_word(norm, ("che", "kem", "ice cream", "gelato", "bingsu", "tau hu")):
         return "dessert"
-
-    if cat == "cafe":
-        if has_word(norm, ("tea", "tra", "matcha", "bakery", "cake", "banh ngot", "juice", "smoothie", "sinh to", "boba")):
-            return "tea_bakery"
-        if has_word(norm, ("ca phe", "caphe", "phin", "sua da", "cong", "highland", "highlands", "trung", "muoi")):
-            return "viet_coffee"
-        return "modern_cafe"
 
     if has_word(norm, ("pho", "bun", "mi", "mien", "hu tieu", "banh canh", "cao lau", "ramen")):
         return "viet_soup"
@@ -351,10 +360,11 @@ def main():
 
     for bucket, cfg in BUCKET_SOURCES.items():
         urls = []
+        bad_words = cfg.get("bad_words")
         for cat_name in cfg["wm_cats"]:
-            urls.extend(wm_cat_search(cat_name, 16))
+            urls.extend(wm_cat_search(cat_name, 16, bad_words))
         for q in cfg["ov"]:
-            urls.extend(ov_strict_search(q, cfg["must_words"], 14))
+            urls.extend(ov_strict_search(q, cfg["must_words"], 14, bad_words))
         deduped = list(dict.fromkeys(urls))
         raw_pools[bucket] = deduped
         all_candidate_urls.update(deduped)
@@ -399,7 +409,7 @@ def main():
         norm = normalize_text(row.get("name", ""))
         row_changed = False
 
-        # Heal OSM rows misclassified as hai-san due to substring 'oc ' (e.g. Ngoc, Quoc)
+        # Heal OSM rows misclassified as hai-san due to substring 'oc ' (e.g. Ngoc, Quoc, Phuoc)
         if row.get("category") == "hai-san" and not has_word(norm, ("hai san", "seafood", "oc", "hau", "tom hum", "crab", "oyster", "shrimp", "lobster", "ghe", "muc")):
             if has_word(norm, ("ca phe", "caphe", "coffee", "cafe", "tra", "tra sua", "matcha", "tea", "espresso", "roastery", "bakery")):
                 row["category"] = "cafe"
@@ -409,12 +419,28 @@ def main():
                 row_changed = True
             elif re.search(r"[a-z]oc(?![a-z0-9])", norm):
                 row["category"] = "dac-san"
+                row["avg_cost"] = 120000
+                row["price_range"] = "50.000đ – 180.000đ"
+                row_changed = True
+
+        # Clean leftover "Hải sản" subtitle/tag text on non-seafood rows
+        if row.get("category") != "hai-san":
+            replacement_label = "Cà phê & Đồ uống" if row.get("category") == "cafe" else "Quán ăn & Ẩm thực"
+            sub = row.get("subtitle") or ""
+            if "Hải sản" in sub:
+                row["subtitle"] = sub.replace("Hải sản", replacement_label)
+                row_changed = True
+            tags = row.get("tags") or []
+            if any(t == "Hải sản" for t in tags):
+                row["tags"] = [replacement_label if t == "Hải sản" else t for t in tags]
                 row_changed = True
 
         chosen = None
 
         for kw, hits in verified_exact.items():
-            if kw in norm and hits:
+            if kw in norm and hits and (
+                kw in ("cong caphe", "banh mi phuong") or row.get("category") in ("tham-quan", "bien-thien-nhien")
+            ):
                 chosen = hits[0]
                 break
 
