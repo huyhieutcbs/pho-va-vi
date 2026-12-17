@@ -11,7 +11,19 @@ const RUNTIME_KEY = 'phovavi_supabase_runtime_v1';
 
 export const PENDING_TAG = '__pending__';
 export const EDIT_TAG_PREFIX = '__edit__:';
+export const REVIEW_PHOTO_MARKER = '\n[[PHOTO:';
 export const ADMIN_PIN = '2026';
+
+export function parseReviewContent(rawText) {
+  const str = String(rawText || '');
+  const idx = str.indexOf(REVIEW_PHOTO_MARKER);
+  if (idx === -1) return { text: str, photo: null };
+  const text = str.slice(0, idx).trim();
+  const rest = str.slice(idx + REVIEW_PHOTO_MARKER.length);
+  const endIdx = rest.indexOf(']]');
+  const photo = endIdx !== -1 ? rest.slice(0, endIdx).trim() : null;
+  return { text, photo: photo && photo.startsWith('data:image/') ? photo : null };
+}
 
 export const SUPABASE_CONFIG = {
   url: 'https://lvipqrhooojksuqowiru.supabase.co',
@@ -268,12 +280,14 @@ export async function sbListReviews() {
   const grouped = {};
   rows.forEach((r) => {
     if (!grouped[r.place_id]) grouped[r.place_id] = [];
+    const parsed = parseReviewContent(r.text);
     grouped[r.place_id].push({
       id: r.id,
       author: r.author,
       date: r.date,
       rating: r.rating,
-      text: r.text,
+      text: parsed.text,
+      photo: parsed.photo,
       helpful: r.helpful || 0,
     });
   });
@@ -282,13 +296,17 @@ export async function sbListReviews() {
 
 export async function sbCreateReview(review) {
   const cfg = getActiveSupabaseConfig();
+  const id = review.id || `sbrev-${Date.now()}`;
+  const encodedText = review.photo
+    ? `${review.text}${REVIEW_PHOTO_MARKER}${review.photo}]]`
+    : review.text;
   const body = {
-    id: review.id || `sbrev-${Date.now()}`,
+    id,
     place_id: review.placeId,
     author: review.author,
     date: review.date,
     rating: review.rating,
-    text: review.text,
+    text: encodedText,
     helpful: 0,
   };
   const res = await fetch(`${cfg.url}/rest/v1/reviews`, {
@@ -297,7 +315,16 @@ export async function sbCreateReview(review) {
     body: JSON.stringify(body),
   });
   if (!res.ok) throw new Error('Supabase insert review failed');
-  return review;
+  return { ...review, id };
+}
+
+export async function sbDeleteReview(reviewId) {
+  const cfg = getActiveSupabaseConfig();
+  const res = await fetch(`${cfg.url}/rest/v1/reviews?id=eq.${encodeURIComponent(reviewId)}`, {
+    method: 'DELETE',
+    headers: supabaseHeaders(cfg.anonKey),
+  });
+  if (!res.ok) throw new Error('Supabase delete review failed');
 }
 
 export const SUPABASE_SCHEMA_SQL = `create table if not exists public.places (
@@ -343,4 +370,5 @@ create policy "Public read places" on public.places for select using (true);
 create policy "Public insert places" on public.places for insert with check (true);
 create policy "Public delete places" on public.places for delete using (true);
 create policy "Public read reviews" on public.reviews for select using (true);
-create policy "Public insert reviews" on public.reviews for insert with check (true);`;
+create policy "Public insert reviews" on public.reviews for insert with check (true);
+create policy "Public delete reviews" on public.reviews for delete using (true);`;

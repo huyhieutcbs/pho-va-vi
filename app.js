@@ -1,4 +1,4 @@
-import { AREAS, CATEGORIES, DEFAULT_JOURNAL, DEFAULT_TRIP, PLACES, TIME_SLOTS, TRIP_TEMPLATES } from './data.js?v=18';
+import { AREAS, CATEGORIES, DEFAULT_JOURNAL, DEFAULT_TRIP, PLACES, TIME_SLOTS, TRIP_TEMPLATES } from './data.js?v=19';
 import {
   AREA_LABELS_EN,
   CATEGORY_LABELS_EN,
@@ -6,7 +6,7 @@ import {
   TEMPLATE_EN,
   TIME_SLOT_LABELS_EN,
   UI_STRINGS,
-} from './i18n.js?v=18';
+} from './i18n.js?v=19';
 import {
   ADMIN_PIN,
   clearRuntimeSupabaseConfig,
@@ -19,12 +19,13 @@ import {
   sbCreatePlace,
   sbCreateReview,
   sbDeletePlace,
+  sbDeleteReview,
   sbListPlaces,
   sbListReviews,
   sbUpsertPlace,
   SUPABASE_SCHEMA_SQL,
   testSupabaseConnection,
-} from './supabase-config.js?v=18';
+} from './supabase-config.js?v=19';
 
 const STORAGE_KEYS = {
   favorites: 'phovavi_favorites_v1',
@@ -56,6 +57,10 @@ const state = {
   category: 'all',
   timeSlot: 'all',
   minRating: 0,
+  openNow: false,
+  budgetOnly: false,
+  veganOnly: false,
+  lateNightOnly: false,
   nearMe: false,
   userLocation: null,
   visibleCount: PAGE_SIZE,
@@ -149,6 +154,80 @@ function calcDistanceKm(lat1, lng1, lat2, lng2) {
 function getPlaceDistanceKm(place) {
   if (!state.userLocation || !place?.coords) return null;
   return calcDistanceKm(state.userLocation.lat, state.userLocation.lng, place.coords[0], place.coords[1]);
+}
+
+function getOpenStatus(openHoursStr) {
+  const raw = String(openHoursStr || '').trim();
+  const norm = normalizeText(raw);
+  if (!raw || norm.includes('ca ngay') || norm.includes('24/7') || norm.includes('24/24')) {
+    return { isOpen: true, statusClass: 'open', label: state.lang === 'en' ? 'Open 24/7' : 'Mở cả ngày' };
+  }
+
+  const m = raw.match(/(\d{1,2})[:h](\d{2})\s*[–\-~to]+\s*(\d{1,2})[:h](\d{2})/i);
+  if (!m) {
+    return { isOpen: true, statusClass: 'open', label: state.lang === 'en' ? 'Open' : 'Đang mở' };
+  }
+
+  const startMin = Number(m[1]) * 60 + Number(m[2]);
+  const endMin = Number(m[3]) * 60 + Number(m[4]);
+  const now = new Date();
+  const curMin = now.getHours() * 60 + now.getMinutes();
+
+  let isOpen = false;
+  let minsUntilClose = 0;
+
+  if (endMin > startMin) {
+    isOpen = curMin >= startMin && curMin < endMin;
+    minsUntilClose = endMin - curMin;
+  } else {
+    // Overnight schedule (e.g., 16:00 – 02:00)
+    isOpen = curMin >= startMin || curMin < endMin;
+    minsUntilClose = curMin < endMin ? endMin - curMin : 1440 - curMin + endMin;
+  }
+
+  if (!isOpen) {
+    return { isOpen: false, statusClass: 'closed', label: state.lang === 'en' ? 'Closed' : 'Đã đóng' };
+  }
+  if (minsUntilClose <= 45) {
+    return { isOpen: true, statusClass: 'closing-soon', label: state.lang === 'en' ? 'Closing soon' : 'Sắp đóng' };
+  }
+  return { isOpen: true, statusClass: 'open', label: state.lang === 'en' ? 'Open now' : 'Đang mở' };
+}
+
+function isLateNightPlace(place) {
+  const raw = String(place.openHours || '').trim();
+  const norm = normalizeText(raw);
+  if (norm.includes('24/7') || norm.includes('24/24') || norm.includes('ca ngay')) return true;
+  const m = raw.match(/(\d{1,2})[:h](\d{2})\s*[–\-~to]+\s*(\d{1,2})[:h](\d{2})/i);
+  if (m) {
+    const startH = Number(m[1]);
+    const endH = Number(m[3]);
+    if (endH < startH || endH >= 22 || endH === 0) return true;
+  }
+  return false;
+}
+
+function isVeganPlace(place) {
+  const text = normalizeText(
+    [place.name, place.subtitle, place.description, ...(place.tags || [])].join(' ')
+  );
+  return /\b(chay|vegan|vegetarian)\b/.test(text);
+}
+
+function checkRateLimit(actionKey, cooldownMs = 30000) {
+  if (state.isAdmin) return true;
+  const storageKey = `phovavi_rl_${actionKey}`;
+  const now = Date.now();
+  try {
+    const last = Number(localStorage.getItem(storageKey) || '0');
+    if (last && now - last < cooldownMs) {
+      const waitSec = Math.max(1, Math.ceil((cooldownMs - (now - last)) / 1000));
+      showToast(`Bạn thao tác hơi nhanh — vui lòng chờ ${waitSec} giây trước khi gửi tiếp nhé.`);
+      return false;
+    }
+    localStorage.setItem(storageKey, String(now));
+  } catch {}
+  return true;
 }
 
 function compressImageFile(file, { maxWidth = 960, maxHeight = 960, quality = 0.78 } = {}) {
@@ -658,6 +737,16 @@ async function persistNewReview(placeId, reviewObj) {
   return reviewObj;
 }
 
+async function persistDeleteReview(reviewId) {
+  if (state.backendMode === 'supabase') {
+    await sbDeleteReview(reviewId);
+    return;
+  }
+  if (state.backendMode === 'sqlite') {
+    await fetch(`/api/reviews/${encodeURIComponent(reviewId)}`, { method: 'DELETE' });
+  }
+}
+
 /* ==================== THEME (DARK MODE) ==================== */
 function applyTheme(theme) {
   state.theme = theme === 'dark' ? 'dark' : 'light';
@@ -778,7 +867,11 @@ function renderExploreFilters() {
     });
   });
 
+  document.getElementById('open-now-btn')?.classList.toggle('active', state.openNow);
   document.getElementById('high-rated-btn')?.classList.toggle('active', state.minRating >= 4.7);
+  document.getElementById('budget-btn')?.classList.toggle('active', state.budgetOnly);
+  document.getElementById('vegan-btn')?.classList.toggle('active', state.veganOnly);
+  document.getElementById('late-night-btn')?.classList.toggle('active', state.lateNightOnly);
   document.getElementById('near-me-btn')?.classList.toggle('active', state.nearMe);
 }
 
@@ -789,6 +882,10 @@ function getFilteredPlaces() {
     if (state.category !== 'all' && p.category !== state.category) return false;
     if (state.timeSlot !== 'all' && !(p.timeSlots || []).includes(state.timeSlot)) return false;
     if (state.minRating > 0 && getPlaceStats(p).rating < state.minRating) return false;
+    if (state.openNow && !getOpenStatus(p.openHours).isOpen) return false;
+    if (state.budgetOnly && (Number(p.avgCost) || 0) > 60000) return false;
+    if (state.veganOnly && !isVeganPlace(p)) return false;
+    if (state.lateNightOnly && !isLateNightPlace(p)) return false;
     if (query) {
       const haystack = normalizeText(
         [p.name, p.subtitle, p.areaLabel, p.address, p.description, ...(p.tags || []), ...(p.mustTry || [])].join(' ')
@@ -817,6 +914,7 @@ function buildPlaceCardHTML(rawPlace) {
   const isFav = state.favorites.includes(place.id);
   const fallbackImg = DEFAULT_CATEGORY_IMAGES[place.category] || 'images/hero-hoian.jpg';
   const distKm = getPlaceDistanceKm(place);
+  const openStatus = getOpenStatus(place.openHours);
 
   return `
     <article class="place-card" data-place-id="${place.id}">
@@ -857,7 +955,10 @@ function buildPlaceCardHTML(rawPlace) {
 
         <div class="card-footer">
           <div class="card-price">
-            ${escapeHTML(place.priceRange)}
+            <div class="card-status-row">
+              <span>${escapeHTML(place.priceRange)}</span>
+              <span class="open-status-pill is-${openStatus.statusClass}">● ${openStatus.label}</span>
+            </div>
             <span>${t('bestTimePrefix')}: ${escapeHTML(place.bestTime)}</span>
           </div>
           <div class="card-actions">
@@ -907,6 +1008,10 @@ function renderPlacesGrid() {
     state.category !== 'all' ||
     state.timeSlot !== 'all' ||
     state.minRating > 0 ||
+    state.openNow ||
+    state.budgetOnly ||
+    state.veganOnly ||
+    state.lateNightOnly ||
     state.nearMe;
   resetBtn.classList.toggle('hidden', !isFiltered);
   resultsCount.innerHTML = t('showingCount', list.length, getAllPlaces().length);
@@ -952,6 +1057,10 @@ function resetExploreFilters() {
   state.category = 'all';
   state.timeSlot = 'all';
   state.minRating = 0;
+  state.openNow = false;
+  state.budgetOnly = false;
+  state.veganOnly = false;
+  state.lateNightOnly = false;
   state.nearMe = false;
   state.visibleCount = PAGE_SIZE;
   state.sort = 'featured';
@@ -1089,12 +1198,20 @@ function openPlaceModal(placeId) {
               ? reviews
                   .map(
                     (r) => `
-                  <div class="review-card">
+                  <div class="review-card" data-review-id="${escapeHTML(r.id || '')}">
                     <div class="review-head">
                       <strong>${escapeHTML(r.author)} <span style="font-weight:400; color:var(--ink-soft);">· ${escapeHTML(r.date)}</span></strong>
-                      <span class="review-stars">${'★'.repeat(r.rating)}${'☆'.repeat(5 - r.rating)}</span>
+                      <div class="review-head-right">
+                        <span class="review-stars">${'★'.repeat(r.rating)}${'☆'.repeat(5 - r.rating)}</span>
+                        ${
+                          state.isAdmin && r.id && !String(r.id).startsWith('r') && !String(r.id).startsWith('ex')
+                            ? `<button type="button" class="review-delete-btn" data-delete-review="${escapeHTML(r.id)}">🗑️ Xóa</button>`
+                            : ''
+                        }
+                      </div>
                     </div>
                     <p style="margin:0; font-size:0.88rem;">${escapeHTML(r.text)}</p>
+                    ${r.photo ? `<img class="review-photo" src="${r.photo}" alt="Ảnh đánh giá từ ${escapeHTML(r.author)}" loading="lazy" />` : ''}
                   </div>
                 `
                   )
@@ -1118,6 +1235,14 @@ function openPlaceModal(placeId) {
             <div class="form-group">
               <label for="rev-text">${t('revTextLabel')}</label>
               <input type="text" id="rev-text" required placeholder="..." />
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="rev-photo">Đính kèm ảnh món ăn / trải nghiệm (tùy chọn — tự động nén nhẹ)</label>
+            <input type="file" id="rev-photo" accept="image/*" class="file-input" />
+            <div class="photo-preview-box hidden" id="rev-photo-preview-box">
+              <img id="rev-photo-preview-img" alt="Xem trước ảnh đánh giá" />
+              <span id="rev-photo-preview-info"></span>
             </div>
           </div>
           <button type="submit" class="btn btn-primary btn-sm">${t('revSubmitBtn')}</button>
@@ -1182,11 +1307,68 @@ function openPlaceModal(placeId) {
     });
   });
 
+  let pendingReviewPhoto = null;
+  const revPhotoInput = document.getElementById('rev-photo');
+  const revPreviewBox = document.getElementById('rev-photo-preview-box');
+  const revPreviewImg = document.getElementById('rev-photo-preview-img');
+  const revPreviewInfo = document.getElementById('rev-photo-preview-info');
+
+  revPhotoInput?.addEventListener('change', async () => {
+    const file = revPhotoInput.files?.[0];
+    if (!file) {
+      pendingReviewPhoto = null;
+      revPreviewBox?.classList.add('hidden');
+      return;
+    }
+    if (revPreviewBox && revPreviewInfo) {
+      revPreviewBox.classList.remove('hidden');
+      revPreviewInfo.textContent = 'Đang tự động nén ảnh...';
+    }
+    const res = await compressImageFile(file, { maxWidth: 800, maxHeight: 800, quality: 0.72 });
+    if (res?.dataUrl) {
+      pendingReviewPhoto = res.dataUrl;
+      if (revPreviewImg) revPreviewImg.src = res.dataUrl;
+      if (revPreviewInfo) {
+        const dims = res.width && res.height ? ` (${res.width}×${res.height})` : '';
+        revPreviewInfo.textContent = `Đã nén nhẹ: ${res.originalKB} KB → ${res.compressedKB} KB${dims}`;
+      }
+    } else {
+      pendingReviewPhoto = null;
+      revPreviewBox?.classList.add('hidden');
+    }
+  });
+
+  document.getElementById('modal-reviews-list')?.addEventListener('click', async (ev) => {
+    const delBtn = ev.target.closest('[data-delete-review]');
+    if (!delBtn || !state.isAdmin) return;
+    const revId = delBtn.dataset.deleteReview;
+    delBtn.disabled = true;
+    try {
+      await persistDeleteReview(revId);
+    } catch {
+      // Still remove locally if delete RLS policy not enabled yet
+    }
+    if (state.userReviews[place.id]) {
+      state.userReviews[place.id] = state.userReviews[place.id].filter((r) => r.id !== revId);
+      saveJSON(STORAGE_KEYS.reviews, state.userReviews);
+    }
+    renderPlacesGrid();
+    openPlaceModal(place.id);
+    showToast('Đã xóa đánh giá (Quản trị viên).');
+  });
+
   document.getElementById('modal-review-form').addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (!checkRateLimit('review', 30000)) return;
     const author = document.getElementById('rev-author').value.trim();
     const text = document.getElementById('rev-text').value.trim();
     if (!author || !text) return;
+
+    let photoData = pendingReviewPhoto;
+    if (!photoData && revPhotoInput?.files?.[0]) {
+      const res = await compressImageFile(revPhotoInput.files[0], { maxWidth: 800, maxHeight: 800, quality: 0.72 });
+      photoData = res?.dataUrl || null;
+    }
 
     const today = new Date();
     const dateStr = `${String(today.getDate()).padStart(2, '0')}/${String(today.getMonth() + 1).padStart(2, '0')}/${today.getFullYear()}`;
@@ -1196,6 +1378,7 @@ function openPlaceModal(placeId) {
       date: dateStr,
       rating: selectedStars,
       text,
+      photo: photoData || null,
       helpful: 0,
     };
 
@@ -2987,6 +3170,7 @@ function init() {
   // Contribute form submit
   document.getElementById('contribute-form').addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (!checkRateLimit('contribute', 45000)) return;
     const name = document.getElementById('cp-name').value.trim();
     const subtitle = document.getElementById('cp-subtitle').value.trim();
     const area = document.getElementById('cp-area').value;
@@ -3094,9 +3278,37 @@ function init() {
     renderPlacesGrid();
   });
 
-  // Quick filters: >= 4.7★, Near Me, Pagination, Google Maps Import
+  // Quick filters: Open Now, >= 4.7★, Budget, Vegan, Late Night, Near Me
+  document.getElementById('open-now-btn')?.addEventListener('click', () => {
+    state.openNow = !state.openNow;
+    state.visibleCount = PAGE_SIZE;
+    renderExploreFilters();
+    renderPlacesGrid();
+  });
+
   document.getElementById('high-rated-btn').addEventListener('click', () => {
     state.minRating = state.minRating >= 4.7 ? 0 : 4.7;
+    state.visibleCount = PAGE_SIZE;
+    renderExploreFilters();
+    renderPlacesGrid();
+  });
+
+  document.getElementById('budget-btn')?.addEventListener('click', () => {
+    state.budgetOnly = !state.budgetOnly;
+    state.visibleCount = PAGE_SIZE;
+    renderExploreFilters();
+    renderPlacesGrid();
+  });
+
+  document.getElementById('vegan-btn')?.addEventListener('click', () => {
+    state.veganOnly = !state.veganOnly;
+    state.visibleCount = PAGE_SIZE;
+    renderExploreFilters();
+    renderPlacesGrid();
+  });
+
+  document.getElementById('late-night-btn')?.addEventListener('click', () => {
+    state.lateNightOnly = !state.lateNightOnly;
     state.visibleCount = PAGE_SIZE;
     renderExploreFilters();
     renderPlacesGrid();
@@ -3369,6 +3581,7 @@ function init() {
 
   document.getElementById('suggest-edit-form')?.addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (!checkRateLimit('edit', 45000)) return;
     const targetId = document.getElementById('se-target-id').value;
     const original = getPlaceById(targetId);
     if (!original) return;
@@ -3524,7 +3737,7 @@ function init() {
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
     window.addEventListener('load', () => {
       navigator.serviceWorker
-        .register('./sw.js?v=18', { updateViaCache: 'none' })
+        .register('./sw.js?v=19', { updateViaCache: 'none' })
         .then((reg) => reg.update().catch(() => {}))
         .catch(() => {});
     });

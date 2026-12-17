@@ -60,3 +60,6 @@ create policy "Public read reviews" on public.reviews
 
 create policy "Public insert reviews" on public.reviews
   for insert with check (true);
+
+create policy "Public delete reviews" on public.reviews
+  for delete using (true);

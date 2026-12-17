@@ -2563,6 +2563,73 @@ body.dark-theme .leaflet-popup-tip {
   color: var(--primary);
 }
 
+/* ==================== OPEN STATUS & REVIEW PHOTOS ==================== */
+.open-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.open-status-pill.is-open {
+  background: rgba(16, 185, 129, 0.14);
+  color: #10b981;
+}
+
+.open-status-pill.is-closing-soon {
+  background: rgba(245, 158, 11, 0.15);
+  color: #f59e0b;
+}
+
+.open-status-pill.is-closed {
+  background: rgba(148, 163, 184, 0.16);
+  color: var(--ink-muted);
+}
+
+.card-status-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.review-photo {
+  margin-top: 8px;
+  width: 100%;
+  max-width: 260px;
+  max-height: 185px;
+  object-fit: cover;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  display: block;
+}
+
+.review-head-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.review-delete-btn {
+  background: transparent;
+  border: 1px solid rgba(220, 38, 38, 0.35);
+  color: #dc2626;
+  border-radius: 8px;
+  padding: 2px 7px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.review-delete-btn:hover {
+  background: rgba(220, 38, 38, 0.1);
+}
+
 @media (max-width: 560px) {
   .admin-pending-card {
     flex-direction: column;
