@@ -9,6 +9,9 @@
 
 const RUNTIME_KEY = 'phovavi_supabase_runtime_v1';
 
+export const PENDING_TAG = '__pending__';
+export const ADMIN_PIN = '2026';
+
 export const SUPABASE_CONFIG = {
   url: 'https://lvipqrhooojksuqowiru.supabase.co',
   anonKey: 'sb_publishable_MiVkf8ZLNyEIlSIrRChuLQ_4-54__iH',
@@ -103,12 +106,15 @@ export async function sbListPlaces() {
       : isBulkOsm
       ? 12
       : 1;
+    const tagsList = Array.isArray(row.tags) ? row.tags : ['Cộng đồng đề xuất'];
+    const isPending = tagsList.includes(PENDING_TAG);
     return {
       id: row.id,
       isUserContributed: !isBulkOsm && !isGmap,
       isCommunityShared: true,
       isBulkCatalog: isBulkOsm || isGmap,
       isGoogleTop: isGmap,
+      isPending,
       name: row.name,
       subtitle: row.subtitle,
       area: row.area,
@@ -125,7 +131,7 @@ export async function sbListPlaces() {
       address: row.address,
       coords: [row.lat, row.lng],
       image: row.image,
-      tags: Array.isArray(row.tags) ? row.tags : ['Cộng đồng đề xuất'],
+      tags: tagsList,
       mustTry: Array.isArray(row.must_try) ? row.must_try : [row.name],
       localTip: row.local_tip || '',
       description: row.description || row.subtitle,
@@ -178,6 +184,33 @@ export async function sbDeletePlace(placeId) {
     headers: supabaseHeaders(cfg.anonKey),
   });
   if (!res.ok) throw new Error('Supabase delete place failed');
+}
+
+export async function sbApprovePlace(place) {
+  const cfg = getActiveSupabaseConfig();
+  const cleanTags = (place.tags || []).filter((t) => t !== PENDING_TAG);
+  const approvedPlace = { ...place, tags: cleanTags, isPending: false };
+
+  // Try PATCH first (works when UPDATE RLS policy is enabled)
+  try {
+    const patchRes = await fetch(`${cfg.url}/rest/v1/places?id=eq.${encodeURIComponent(place.id)}`, {
+      method: 'PATCH',
+      headers: supabaseHeaders(cfg.anonKey, { Prefer: 'return=representation' }),
+      body: JSON.stringify({ tags: cleanTags }),
+    });
+    if (patchRes.ok) {
+      const updated = await patchRes.json().catch(() => []);
+      if (Array.isArray(updated) && updated.length > 0) {
+        return approvedPlace;
+      }
+    }
+  } catch {
+    // Fallback below
+  }
+
+  // Fallback for Supabase projects with DELETE + INSERT RLS policies enabled
+  await sbDeletePlace(place.id);
+  return await sbCreatePlace(approvedPlace);
 }
 
 export async function sbListReviews() {

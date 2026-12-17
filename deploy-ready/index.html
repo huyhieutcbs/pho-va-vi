@@ -163,6 +163,9 @@
           </div>
           <div class="results-meta-right">
             <button class="btn-link hidden" id="reset-filters-btn">Xóa bộ lọc</button>
+            <button class="btn btn-outline btn-sm" id="open-admin-btn" title="Quản trị &amp; duyệt quán cộng đồng">
+              🛡️ Duyệt quán <span class="admin-pending-badge hidden" id="admin-pending-badge">0</span>
+            </button>
             <button class="btn btn-outline btn-sm" id="inline-contribute-btn">+ Thêm quán của bạn</button>
           </div>
         </div>
@@ -596,11 +599,19 @@
           </div>
 
           <div class="form-group">
-            <label for="cp-photo">Ảnh chụp địa điểm (tùy chọn)</label>
+            <label for="cp-photo">Ảnh chụp địa điểm (tùy chọn — tự động nén nhẹ)</label>
             <input type="file" id="cp-photo" accept="image/*" class="file-input" />
+            <div class="photo-preview-box hidden" id="cp-photo-preview-box">
+              <img id="cp-photo-preview-img" alt="Xem trước ảnh đã nén" />
+              <span id="cp-photo-preview-info"></span>
+            </div>
           </div>
 
-          <button type="submit" class="btn btn-primary full-width">Đăng địa điểm lên Phố &amp; Vị</button>
+          <p class="form-hint moderation-hint" id="cp-moderation-hint">
+            Ảnh tải lên sẽ tự động nén nhẹ (~80–150 KB). Quán mới do khách đóng góp sẽ hiển thị công khai sau khi quản trị viên duyệt.
+          </p>
+
+          <button type="submit" class="btn btn-primary full-width" id="cp-submit-btn">Gửi địa điểm lên Phố &amp; Vị</button>
         </form>
       </div>
     </div>
@@ -701,6 +712,36 @@
     </div>
   </div>
 
+  <!-- ==================== ADMIN MODERATION MODAL ==================== -->
+  <div class="modal-backdrop hidden no-print" id="admin-modal" role="dialog" aria-modal="true" aria-labelledby="admin-modal-title">
+    <div class="modal-dialog modal-md">
+      <button class="modal-close" id="close-admin-modal" aria-label="Đóng">&times;</button>
+      <div class="modal-pad">
+        <div class="section-eyebrow">Quản trị viên · Kiểm duyệt cộng đồng</div>
+        <h3 id="admin-modal-title">Duyệt quán mới do khách đóng góp</h3>
+
+        <div id="admin-pin-box" class="admin-pin-box">
+          <p class="form-hint">Nhập mã PIN quản trị để duyệt hoặc từ chối các quán đang chờ hiển thị công khai.</p>
+          <form id="admin-pin-form" class="admin-pin-form">
+            <input type="password" id="admin-pin-input" placeholder="Nhập mã PIN quản trị..." autocomplete="off" required />
+            <button type="submit" class="btn btn-primary btn-sm">Mở khóa</button>
+          </form>
+        </div>
+
+        <div id="admin-panel-body" class="hidden">
+          <div class="admin-panel-toolbar">
+            <strong id="admin-pending-summary">Đang có 0 quán chờ duyệt</strong>
+            <div class="admin-toolbar-actions">
+              <button type="button" class="btn btn-outline btn-sm" id="admin-refresh-btn">Tải lại</button>
+              <button type="button" class="btn btn-outline btn-sm" id="admin-lock-btn">Khóa quản trị</button>
+            </div>
+          </div>
+          <div id="admin-pending-list" class="admin-pending-list"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast Container -->
   <div class="toast-container no-print" id="toast-container" aria-live="polite"></div>
 
@@ -725,6 +766,6 @@
   </nav>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-  <script type="module" src="app.js?v=15"></script>
+  <script type="module" src="app.js?v=16"></script>
 </body>
 </html>

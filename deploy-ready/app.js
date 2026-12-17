@@ -1,4 +1,4 @@
-import { AREAS, CATEGORIES, DEFAULT_JOURNAL, DEFAULT_TRIP, PLACES, TIME_SLOTS, TRIP_TEMPLATES } from './data.js?v=15';
+import { AREAS, CATEGORIES, DEFAULT_JOURNAL, DEFAULT_TRIP, PLACES, TIME_SLOTS, TRIP_TEMPLATES } from './data.js?v=16';
 import {
   AREA_LABELS_EN,
   CATEGORY_LABELS_EN,
@@ -6,12 +6,15 @@ import {
   TEMPLATE_EN,
   TIME_SLOT_LABELS_EN,
   UI_STRINGS,
-} from './i18n.js?v=15';
+} from './i18n.js?v=16';
 import {
+  ADMIN_PIN,
   clearRuntimeSupabaseConfig,
   getActiveSupabaseConfig,
   isSupabaseConfigured,
+  PENDING_TAG,
   saveRuntimeSupabaseConfig,
+  sbApprovePlace,
   sbCreatePlace,
   sbCreateReview,
   sbDeletePlace,
@@ -19,7 +22,7 @@ import {
   sbListReviews,
   SUPABASE_SCHEMA_SQL,
   testSupabaseConnection,
-} from './supabase-config.js?v=15';
+} from './supabase-config.js?v=16';
 
 const STORAGE_KEYS = {
   favorites: 'phovavi_favorites_v1',
@@ -30,6 +33,7 @@ const STORAGE_KEYS = {
   theme: 'phovavi_theme_v1',
   lang: 'phovavi_lang_v1',
   gmapsKey: 'phovavi_gmaps_key_v1',
+  adminUnlocked: 'phovavi_admin_unlocked_v1',
 };
 
 const PAGE_SIZE = 12;
@@ -65,6 +69,7 @@ const state = {
   journal: loadJSON(STORAGE_KEYS.journal, structuredClone(DEFAULT_JOURNAL)),
   userPlaces: loadJSON(STORAGE_KEYS.userPlaces, []),
   backendMode: 'local', // 'supabase' | 'sqlite' | 'local'
+  isAdmin: localStorage.getItem(STORAGE_KEYS.adminUnlocked) === '1',
   lang: localStorage.getItem(STORAGE_KEYS.lang) === 'en' ? 'en' : 'vi',
   theme: localStorage.getItem(STORAGE_KEYS.theme) || (window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'),
 };
@@ -79,6 +84,7 @@ let lastGmapsResults = [];
 let pickerMap = null;
 let pickerMarker = null;
 let deferredInstallPrompt = null;
+let pendingCompressedPhoto = null;
 
 /* ==================== UTILITIES ==================== */
 function loadJSON(key, fallback) {
@@ -142,12 +148,76 @@ function getPlaceDistanceKm(place) {
   return calcDistanceKm(state.userLocation.lat, state.userLocation.lng, place.coords[0], place.coords[1]);
 }
 
+function compressImageFile(file, { maxWidth = 960, maxHeight = 960, quality = 0.78 } = {}) {
+  return new Promise((resolve) => {
+    const originalKB = Math.max(1, Math.round((file.size || 0) / 1024));
+    const readFallback = () => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const dataUrl = String(reader.result || '');
+        const compressedKB = Math.max(1, Math.round((dataUrl.length * 0.75) / 1024));
+        resolve({ dataUrl, width: 0, height: 0, originalKB, compressedKB });
+      };
+      reader.onerror = () => resolve(null);
+      reader.readAsDataURL(file);
+    };
+
+    const objectUrl = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        let { naturalWidth: w, naturalHeight: h } = img;
+        const scale = Math.min(1, maxWidth / w, maxHeight / h);
+        const targetW = Math.max(1, Math.round(w * scale));
+        const targetH = Math.max(1, Math.round(h * scale));
+
+        const canvas = document.createElement('canvas');
+        canvas.width = targetW;
+        canvas.height = targetH;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, targetW, targetH);
+        ctx.drawImage(img, 0, 0, targetW, targetH);
+
+        let dataUrl = canvas.toDataURL('image/jpeg', quality);
+        // If still > ~200 KB, compress one step tighter
+        if (dataUrl.length > 270000) {
+          dataUrl = canvas.toDataURL('image/jpeg', 0.62);
+        }
+        URL.revokeObjectURL(objectUrl);
+        const compressedKB = Math.max(1, Math.round((dataUrl.length * 0.75) / 1024));
+        resolve({ dataUrl, width: targetW, height: targetH, originalKB, compressedKB });
+      } catch {
+        URL.revokeObjectURL(objectUrl);
+        readFallback();
+      }
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      readFallback();
+    };
+    img.src = objectUrl;
+  });
+}
+
+function isPlacePending(place) {
+  return Boolean(place?.isPending || (Array.isArray(place?.tags) && place.tags.includes(PENDING_TAG)));
+}
+
+function getPendingPlaces() {
+  return state.userPlaces.filter((p) => isPlacePending(p));
+}
+
+function getVisibleTags(tags) {
+  return (tags || []).filter((tag) => tag !== PENDING_TAG);
+}
+
 function getAllPlaces() {
-  const personalContributed = state.userPlaces.filter((p) => !p.isBulkCatalog);
+  const personalContributed = state.userPlaces.filter((p) => !p.isBulkCatalog && !isPlacePending(p));
   const googleTop = state.userPlaces
-    .filter((p) => p.isGoogleTop)
+    .filter((p) => p.isGoogleTop && !isPlacePending(p))
     .sort((a, b) => (b.rating || 0) - (a.rating || 0) || (b.reviewCount || 0) - (a.reviewCount || 0));
-  const osmCatalog = state.userPlaces.filter((p) => p.isBulkCatalog && !p.isGoogleTop);
+  const osmCatalog = state.userPlaces.filter((p) => p.isBulkCatalog && !p.isGoogleTop && !isPlacePending(p));
 
   // Order: Fresh user contributions -> 42 curated flagship spots -> Google Maps 4.5+ top-rated -> OSM catalog
   const seen = new Set();
@@ -495,6 +565,28 @@ async function persistDeletePlace(placeId) {
   }
 }
 
+async function persistApprovePlace(place) {
+  const cleanTags = getVisibleTags(place.tags);
+  const approvedPlace = { ...place, tags: cleanTags, isPending: false };
+
+  if (state.backendMode === 'supabase') {
+    return await sbApprovePlace(place);
+  }
+  if (state.backendMode === 'sqlite') {
+    await fetch(`/api/places/${encodeURIComponent(place.id)}`, { method: 'DELETE' });
+    const res = await fetch('/api/places', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(approvedPlace),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      return data.place || approvedPlace;
+    }
+  }
+  return approvedPlace;
+}
+
 async function persistNewReview(placeId, reviewObj) {
   if (state.backendMode === 'supabase') {
     return await sbCreateReview({ ...reviewObj, placeId });
@@ -707,7 +799,7 @@ function buildPlaceCardHTML(rawPlace) {
         <p class="card-subtitle">${escapeHTML(place.subtitle)}</p>
 
         <div class="card-tags">
-          ${(place.tags || []).map((tag) => `<span class="soft-tag">${escapeHTML(tag)}</span>`).join('')}
+          ${getVisibleTags(place.tags).map((tag) => `<span class="soft-tag">${escapeHTML(tag)}</span>`).join('')}
         </div>
 
         <div class="card-footer">
@@ -1946,6 +2038,120 @@ function closeCloudModal() {
   document.body.style.overflow = '';
 }
 
+/* ==================== ADMIN MODERATION MODAL ==================== */
+function updateContributeModerationHint() {
+  const hintEl = document.getElementById('cp-moderation-hint');
+  const submitBtn = document.getElementById('cp-submit-btn');
+  if (!hintEl || !submitBtn) return;
+  if (state.isAdmin) {
+    hintEl.textContent = 'Đang ở chế độ Quản trị — ảnh sẽ được tự động nén nhẹ và quán mới hiển thị công khai ngay lập tức.';
+    submitBtn.textContent = 'Đăng trực tiếp lên Phố & Vị';
+  } else {
+    hintEl.textContent =
+      'Ảnh tải lên sẽ tự động nén nhẹ (~80–150 KB). Quán mới do khách đóng góp sẽ hiển thị công khai sau khi quản trị viên duyệt.';
+    submitBtn.textContent = 'Gửi địa điểm chờ duyệt';
+  }
+}
+
+function updateAdminPendingBadge() {
+  const badge = document.getElementById('admin-pending-badge');
+  if (!badge) return;
+  const count = getPendingPlaces().length;
+  badge.textContent = String(count);
+  badge.classList.toggle('hidden', count === 0);
+  updateContributeModerationHint();
+}
+
+function openAdminModal() {
+  const modal = document.getElementById('admin-modal');
+  if (!modal) return;
+  renderAdminPanel();
+  modal.classList.remove('hidden');
+  document.body.style.overflow = 'hidden';
+}
+
+function closeAdminModal() {
+  const modal = document.getElementById('admin-modal');
+  if (!modal) return;
+  modal.classList.add('hidden');
+  document.body.style.overflow = '';
+}
+
+function renderAdminPanel() {
+  const pinBox = document.getElementById('admin-pin-box');
+  const panelBody = document.getElementById('admin-panel-body');
+  const summaryEl = document.getElementById('admin-pending-summary');
+  const listEl = document.getElementById('admin-pending-list');
+  if (!pinBox || !panelBody || !listEl) return;
+
+  pinBox.classList.toggle('hidden', state.isAdmin);
+  panelBody.classList.toggle('hidden', !state.isAdmin);
+  if (!state.isAdmin) return;
+
+  const pending = getPendingPlaces();
+  if (summaryEl) {
+    summaryEl.textContent = `Đang có ${pending.length} quán chờ duyệt`;
+  }
+
+  if (!pending.length) {
+    listEl.innerHTML = `<div class="empty-state" style="padding:28px 16px;"><h3>Không có quán nào chờ duyệt</h3><p>Khi khách hàng đóng góp quán mới, quán sẽ xuất hiện tại đây để bạn kiểm duyệt trước khi hiển thị công khai.</p></div>`;
+    return;
+  }
+
+  listEl.innerHTML = pending
+    .map((p) => {
+      const cat = getCategoryMeta(p.category);
+      const fallbackImg = DEFAULT_CATEGORY_IMAGES[p.category] || 'images/hero-hoian.jpg';
+      return `
+        <div class="admin-pending-card" data-pending-id="${escapeHTML(p.id)}">
+          <img class="admin-pending-thumb" src="${p.image}" alt="${escapeHTML(p.name)}" onerror="this.onerror=null;this.src='${fallbackImg}';" />
+          <div class="admin-pending-info">
+            <h4>${escapeHTML(p.name)}</h4>
+            <p class="admin-pending-meta">${escapeHTML(cat.label)} · ${escapeHTML(p.areaLabel || '')} · ${escapeHTML(p.priceRange || '')}</p>
+            <p class="admin-pending-meta">Đề xuất bởi: <strong>${escapeHTML(p.contributor || 'Cộng đồng')}</strong> · ${escapeHTML(p.address || '')}</p>
+            <p class="admin-pending-desc">${escapeHTML(p.subtitle || p.description || '')}</p>
+            <div class="admin-pending-actions">
+              <button type="button" class="btn btn-teal btn-sm" data-approve-place="${escapeHTML(p.id)}">✓ Duyệt công khai</button>
+              <button type="button" class="btn btn-danger-outline btn-sm" data-reject-place="${escapeHTML(p.id)}">✕ Từ chối &amp; Xóa</button>
+            </div>
+          </div>
+        </div>
+      `;
+    })
+    .join('');
+}
+
+async function approvePendingPlace(placeId) {
+  const idx = state.userPlaces.findIndex((p) => p.id === placeId);
+  if (idx === -1) return;
+  const target = state.userPlaces[idx];
+  try {
+    const approved = await persistApprovePlace(target);
+    state.userPlaces[idx] = { ...approved, isPending: false, tags: getVisibleTags(approved.tags) };
+    saveJSON(STORAGE_KEYS.userPlaces, state.userPlaces);
+    refreshAllViews();
+    renderAdminPanel();
+    showToast(`Đã duyệt "${target.name}" — quán đã hiển thị công khai!`);
+  } catch (err) {
+    showToast(`Không thể duyệt quán: ${err?.message || 'Lỗi kết nối'}`);
+  }
+}
+
+async function rejectPendingPlace(placeId) {
+  const target = state.userPlaces.find((p) => p.id === placeId);
+  if (!target) return;
+  try {
+    await persistDeletePlace(placeId);
+  } catch {
+    // Still remove locally if backend unavailable
+  }
+  state.userPlaces = state.userPlaces.filter((p) => p.id !== placeId);
+  saveJSON(STORAGE_KEYS.userPlaces, state.userPlaces);
+  refreshAllViews();
+  renderAdminPanel();
+  showToast(`Đã từ chối và xóa "${target.name}".`);
+}
+
 function renderPlanner() {
   if (state.activeDayIndex >= state.trip.length) {
     state.activeDayIndex = Math.max(0, state.trip.length - 1);
@@ -2361,6 +2567,7 @@ function renderPersonalSection() {
 
 function refreshAllViews() {
   updateGlobalBadges();
+  updateAdminPendingBadge();
   renderExploreFilters();
   renderPlacesGrid();
   renderPlanner();
@@ -2552,8 +2759,44 @@ function init() {
     );
   });
 
+  // Auto-compress preview when user picks a place photo
+  const cpPhotoInput = document.getElementById('cp-photo');
+  const cpPreviewBox = document.getElementById('cp-photo-preview-box');
+  const cpPreviewImg = document.getElementById('cp-photo-preview-img');
+  const cpPreviewInfo = document.getElementById('cp-photo-preview-info');
+
+  const clearContributePhotoPreview = () => {
+    pendingCompressedPhoto = null;
+    cpPreviewBox?.classList.add('hidden');
+    if (cpPreviewImg) cpPreviewImg.src = '';
+    if (cpPreviewInfo) cpPreviewInfo.textContent = '';
+  };
+
+  cpPhotoInput?.addEventListener('change', async () => {
+    const file = cpPhotoInput.files?.[0];
+    if (!file) {
+      clearContributePhotoPreview();
+      return;
+    }
+    if (cpPreviewBox && cpPreviewInfo) {
+      cpPreviewBox.classList.remove('hidden');
+      cpPreviewInfo.textContent = 'Đang tự động nén ảnh...';
+    }
+    const result = await compressImageFile(file, { maxWidth: 960, maxHeight: 960, quality: 0.78 });
+    if (result?.dataUrl) {
+      pendingCompressedPhoto = result;
+      if (cpPreviewImg) cpPreviewImg.src = result.dataUrl;
+      if (cpPreviewInfo) {
+        const dims = result.width && result.height ? ` (${result.width}×${result.height})` : '';
+        cpPreviewInfo.textContent = `Đã nén nhẹ: ${result.originalKB} KB → ${result.compressedKB} KB${dims}`;
+      }
+    } else {
+      clearContributePhotoPreview();
+    }
+  });
+
   // Contribute form submit
-  document.getElementById('contribute-form').addEventListener('submit', (e) => {
+  document.getElementById('contribute-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const name = document.getElementById('cp-name').value.trim();
     const subtitle = document.getElementById('cp-subtitle').value.trim();
@@ -2576,62 +2819,64 @@ function init() {
 
     if (!name || !subtitle || !address) return;
 
-    const finalizePlace = async (imageSrc) => {
-      const draftPlace = {
-        id: 'user-place-' + Date.now(),
-        isUserContributed: true,
-        isCommunityShared: state.backendMode !== 'local',
-        name,
-        subtitle,
-        area,
-        areaLabel: area === 'hoian' ? 'TP. Hội An' : 'TP. Đà Nẵng',
-        category,
-        timeSlots,
-        priceLevel: avgCost >= 200000 ? 3 : avgCost >= 80000 ? 2 : 1,
-        priceRange,
-        avgCost,
-        rating: 5.0,
-        reviewCount: 1,
-        openHours,
-        bestTime: timeSlots.map((s) => slotLabels[s]).join(' · '),
-        address,
-        coords: [lat, lng],
-        image: imageSrc || DEFAULT_CATEGORY_IMAGES[category] || 'images/hero-hoian.jpg',
-        tags: ['Cộng đồng đề xuất', ...timeSlots.slice(0, 2).map((s) => slotLabels[s])],
-        mustTry: mustTryRaw ? mustTryRaw.split(',').map((s) => s.trim()).filter(Boolean) : [name],
-        localTip: tip || 'Địa điểm do cộng đồng Phố & Vị đề xuất.',
-        description: subtitle + (tip ? ` — ${tip}` : ''),
-        contributor,
-        reviews: [],
-      };
+    const needsApproval = !state.isAdmin;
+    const baseTags = ['Cộng đồng đề xuất', ...timeSlots.slice(0, 2).map((s) => slotLabels[s])];
+    const finalTags = needsApproval ? [...baseTags, PENDING_TAG] : baseTags;
 
-      let savedPlace = draftPlace;
-      try {
-        savedPlace = await persistNewPlace(draftPlace);
-      } catch {
-        // Fallback to localStorage seamlessly
-      }
+    let imageSrc = pendingCompressedPhoto?.dataUrl || null;
+    if (!imageSrc && photoInput.files?.[0]) {
+      const compressed = await compressImageFile(photoInput.files[0], { maxWidth: 960, maxHeight: 960, quality: 0.78 });
+      imageSrc = compressed?.dataUrl || null;
+    }
 
-      state.userPlaces.unshift(savedPlace);
-      saveJSON(STORAGE_KEYS.userPlaces, state.userPlaces);
-      e.target.reset();
-      setPickerCoords(16.0645, 108.2210, false);
-      closeContributeModal();
-      refreshAllViews();
-      showToast(
-        state.backendMode !== 'local'
-          ? `Đã đăng "${savedPlace.name}" lên kho dữ liệu cộng đồng!`
-          : `Đã thêm "${savedPlace.name}" vào cẩm nang & bản đồ!`
-      );
+    const draftPlace = {
+      id: 'user-place-' + Date.now(),
+      isUserContributed: true,
+      isCommunityShared: state.backendMode !== 'local',
+      isPending: needsApproval,
+      name,
+      subtitle,
+      area,
+      areaLabel: area === 'hoian' ? 'TP. Hội An' : 'TP. Đà Nẵng',
+      category,
+      timeSlots,
+      priceLevel: avgCost >= 200000 ? 3 : avgCost >= 80000 ? 2 : 1,
+      priceRange,
+      avgCost,
+      rating: 5.0,
+      reviewCount: 1,
+      openHours,
+      bestTime: timeSlots.map((s) => slotLabels[s]).join(' · '),
+      address,
+      coords: [lat, lng],
+      image: imageSrc || DEFAULT_CATEGORY_IMAGES[category] || 'images/hero-hoian.jpg',
+      tags: finalTags,
+      mustTry: mustTryRaw ? mustTryRaw.split(',').map((s) => s.trim()).filter(Boolean) : [name],
+      localTip: tip || 'Địa điểm do cộng đồng Phố & Vị đề xuất.',
+      description: subtitle + (tip ? ` — ${tip}` : ''),
+      contributor,
+      reviews: [],
     };
 
-    const file = photoInput.files?.[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onload = () => finalizePlace(reader.result);
-      reader.readAsDataURL(file);
+    let savedPlace = draftPlace;
+    try {
+      savedPlace = await persistNewPlace(draftPlace);
+      savedPlace.isPending = needsApproval;
+    } catch {
+      // Fallback to localStorage seamlessly
+    }
+
+    state.userPlaces.unshift(savedPlace);
+    saveJSON(STORAGE_KEYS.userPlaces, state.userPlaces);
+    e.target.reset();
+    clearContributePhotoPreview();
+    setPickerCoords(16.0645, 108.2210, false);
+    closeContributeModal();
+    refreshAllViews();
+    if (needsApproval) {
+      showToast(`Đã gửi "${savedPlace.name}" thành công! Quán đang chờ quản trị viên duyệt.`);
     } else {
-      finalizePlace(null);
+      showToast(`Đã đăng trực tiếp "${savedPlace.name}" lên kho dữ liệu cộng đồng!`);
     }
   });
 
@@ -2889,11 +3134,67 @@ function init() {
 
     const file = photoInput.files?.[0];
     if (file) {
-      const reader = new FileReader();
-      reader.onload = () => finalizeEntry(reader.result);
-      reader.readAsDataURL(file);
+      compressImageFile(file, { maxWidth: 960, maxHeight: 960, quality: 0.78 }).then((res) =>
+        finalizeEntry(res?.dataUrl || null)
+      );
     } else {
       finalizeEntry(null);
+    }
+  });
+
+  // Admin Moderation Modal Controls
+  document.getElementById('open-admin-btn')?.addEventListener('click', openAdminModal);
+  document.getElementById('close-admin-modal')?.addEventListener('click', closeAdminModal);
+  document.getElementById('admin-modal')?.addEventListener('click', (e) => {
+    if (e.target.id === 'admin-modal') closeAdminModal();
+  });
+
+  document.getElementById('admin-pin-form')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const pinInput = document.getElementById('admin-pin-input');
+    const entered = (pinInput?.value || '').trim();
+    if (entered === ADMIN_PIN) {
+      state.isAdmin = true;
+      try {
+        localStorage.setItem(STORAGE_KEYS.adminUnlocked, '1');
+      } catch {}
+      if (pinInput) pinInput.value = '';
+      renderAdminPanel();
+      updateAdminPendingBadge();
+      showToast('Đã mở khóa chế độ Quản trị viên!');
+    } else {
+      showToast('Mã PIN quản trị không đúng.');
+      pinInput?.focus();
+    }
+  });
+
+  document.getElementById('admin-lock-btn')?.addEventListener('click', () => {
+    state.isAdmin = false;
+    try {
+      localStorage.removeItem(STORAGE_KEYS.adminUnlocked);
+    } catch {}
+    renderAdminPanel();
+    updateAdminPendingBadge();
+    showToast('Đã khóa chế độ Quản trị viên.');
+  });
+
+  document.getElementById('admin-refresh-btn')?.addEventListener('click', async () => {
+    await initSharedBackend();
+    renderAdminPanel();
+    showToast('Đã làm mới danh sách chờ duyệt.');
+  });
+
+  document.getElementById('admin-pending-list')?.addEventListener('click', async (e) => {
+    const approveBtn = e.target.closest('[data-approve-place]');
+    if (approveBtn) {
+      approveBtn.disabled = true;
+      await approvePendingPlace(approveBtn.dataset.approvePlace);
+      return;
+    }
+    const rejectBtn = e.target.closest('[data-reject-place]');
+    if (rejectBtn) {
+      rejectBtn.disabled = true;
+      await rejectPendingPlace(rejectBtn.dataset.rejectPlace);
     }
   });
 
@@ -2920,6 +3221,7 @@ function init() {
       closeContributeModal();
       closeCloudModal();
       closeGmapsImportModal();
+      closeAdminModal();
     }
   });
 
@@ -2927,7 +3229,7 @@ function init() {
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
     window.addEventListener('load', () => {
       navigator.serviceWorker
-        .register('./sw.js?v=15', { updateViaCache: 'none' })
+        .register('./sw.js?v=16', { updateViaCache: 'none' })
         .then((reg) => reg.update().catch(() => {}))
         .catch(() => {});
     });
