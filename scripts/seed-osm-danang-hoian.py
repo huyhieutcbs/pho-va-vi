@@ -98,7 +98,9 @@ def classify_element(tags: dict, name: str) -> tuple[str, str, list[str], int, s
         img = "images/hero-hoian.jpg" if "hoi an" in norm or "chua" in norm else "images/cau-rong.jpg"
         return "tham-quan", img, ["sang", "chieu", "toi"], 50000, "Miễn phí – 80.000đ"
 
-    if "hai san" in norm or "seafood" in norm or "seafood" in cuisine or "oc " in norm or norm.startswith("oc "):
+    if amenity not in ("cafe", "ice_cream", "bar", "pub") and (
+        "hai san" in norm or "seafood" in norm or "seafood" in cuisine or re.search(r"\boc\b", norm)
+    ):
         return "hai-san", "images/hai-san-danang.jpg", ["trua", "toi"], 220000, "150.000đ – 350.000đ / người"
 
     if amenity in ("cafe", "ice_cream", "bar", "pub") or "coffee" in norm or "ca phe" in norm or "cafe" in norm or "tra sua" in norm or "che " in norm or "kem " in norm:
@@ -174,7 +176,7 @@ def push_batch_supabase(rows: list[dict]) -> None:
         headers={
             "apikey": SUPABASE_ANON_KEY,
             "Content-Type": "application/json",
-            "Prefer": "resolution=merge-duplicates",
+            "Prefer": "resolution=ignore-duplicates",
         },
         method="POST",
     )

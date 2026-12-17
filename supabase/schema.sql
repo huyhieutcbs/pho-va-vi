@@ -52,6 +52,9 @@ create policy "Public insert places" on public.places
 create policy "Public delete own community places" on public.places
   for delete using (true);
 
+create policy "Public update places" on public.places
+  for update using (true);
+
 create policy "Public read reviews" on public.reviews
   for select using (true);
 

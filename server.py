@@ -245,6 +245,9 @@ class PhoVaViHandler(SimpleHTTPRequestHandler):
         self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        req_path = urlparse(self.path).path
+        if req_path.endswith((".html", ".js", ".css")) or req_path in ("/", "/sw.js", "/manifest.json"):
+            self.send_header("Cache-Control", "no-store, must-revalidate")
         super().end_headers()
 
     def _send_json(self, status: int, data: object) -> None:

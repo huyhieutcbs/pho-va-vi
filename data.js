@@ -1,4 +1,4 @@
-import { EXTRA_PLACES } from './data-extra.js';
+import { EXTRA_PLACES } from './data-extra.js?v=15';
 
 export const CATEGORIES = [
   { id: 'all', label: 'Tất cả', color: '#B4432C' },
@@ -269,7 +269,7 @@ export const CORE_PLACES = [
     bestTime: 'Chiều 15:00 – 21:00',
     address: '189 Hoàng Diệu, P. Nam Dương, Q. Hải Châu, Đà Nẵng',
     coords: [16.0616, 108.2156],
-    image: 'https://commons.wikimedia.org/wiki/Special:FilePath/Ch%C3%A8_xo%C3%A0i.jpg?width=900',
+    image: 'https://live.staticflickr.com/227/505500299_e1719090cf_b.jpg',
     tags: ['Tráng miệng', 'Sầu riêng tươi', 'Ăn vặt'],
     mustTry: ['Chè Thái sầu riêng đặc biệt', 'Rau câu dừa phô mai', 'Tàu hũ sầu riêng'],
     localTip: 'Rất gần Bánh Xèo Bà Dưỡng (chỉ cách 500m trên cùng đường Hoàng Diệu) — ăn bánh xèo xong ghé làm chén chè sầu mát lạnh là combo hoàn hảo!',

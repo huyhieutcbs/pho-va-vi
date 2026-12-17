@@ -74,7 +74,7 @@ def push_batch_supabase(rows: list[dict]) -> None:
         headers={
             "apikey": SUPABASE_ANON_KEY,
             "Content-Type": "application/json",
-            "Prefer": "resolution=merge-duplicates",
+            "Prefer": "resolution=ignore-duplicates",
         },
         method="POST",
     )

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'phovavi-pwa-v11';
+const CACHE_NAME = 'phovavi-pwa-v15';
 
 const APP_SHELL = [
   './',
@@ -29,7 +29,15 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(CACHE_NAME)
-      .then((cache) => cache.addAll(APP_SHELL))
+      .then((cache) =>
+        Promise.all(
+          APP_SHELL.map((url) =>
+            fetch(new Request(url, { cache: 'reload' })).then((res) => {
+              if (res && res.ok) return cache.put(url, res);
+            })
+          )
+        )
+      )
       .then(() => self.skipWaiting())
   );
 });
@@ -52,13 +60,38 @@ self.addEventListener('fetch', (event) => {
   // Always fetch live API & Supabase data from network first
   if (url.pathname.startsWith('/api/') || url.hostname.includes('supabase.co')) {
     event.respondWith(
-      fetch(req).catch(() => new Response(JSON.stringify({ offline: true }), { headers: { 'Content-Type': 'application/json' } }))
+      fetch(req).catch(
+        () => new Response(JSON.stringify({ offline: true }), { headers: { 'Content-Type': 'application/json' } })
+      )
     );
     return;
   }
 
-  // Same-origin static assets: stale-while-revalidate for fast startup + fresh updates
   if (url.origin === self.location.origin) {
+    const isCodeOrDoc =
+      req.mode === 'navigate' ||
+      url.pathname.endsWith('.html') ||
+      url.pathname.endsWith('.js') ||
+      url.pathname.endsWith('.css') ||
+      url.pathname === '/';
+
+    if (isCodeOrDoc) {
+      // Network-first for HTML/JS/CSS so data & code updates appear immediately when online
+      event.respondWith(
+        fetch(req, { cache: 'no-cache' })
+          .then((res) => {
+            if (res && res.status === 200) {
+              const copy = res.clone();
+              caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
+            }
+            return res;
+          })
+          .catch(() => caches.match(req))
+      );
+      return;
+    }
+
+    // Stale-while-revalidate for static images & icons
     event.respondWith(
       caches.match(req).then((cached) => {
         const networkFetch = fetch(req)
