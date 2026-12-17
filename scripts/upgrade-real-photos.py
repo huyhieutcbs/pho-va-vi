@@ -32,12 +32,14 @@ BUCKET_SOURCES = {
     "viet_coffee": {
         "wm_cats": ["Coffee_in_Vietnam", "Iced_coffee"],
         "ov": ["vietnamese coffee", "ca phe sua da", "egg coffee vietnam"],
-        "must_words": ["coffee", "cafe", "caphe", "ca phe", "espresso", "latte", "iced"],
+        "must_words": ["coffee", "cafe", "caphe", "ca phe", "espresso", "latte", "iced coffee"],
+        "bad_words": ["pho", "noodle", "noodles", "soup", "bun", "rice", "banh", "meal", "lunch", "dinner", "breakfast"],
     },
     "modern_cafe": {
         "wm_cats": ["Latte_art", "Cappuccino", "Espresso"],
         "ov": ["latte art cappuccino", "pour over coffee", "espresso coffee cup", "coffee shop interior"],
         "must_words": ["coffee", "latte", "cappuccino", "espresso", "cafe", "barista", "roast", "pour over"],
+        "bad_words": ["pho", "noodle", "noodles", "soup", "bun", "rice", "banh", "meal", "lunch", "dinner", "breakfast"],
     },
     "tea_bakery": {
         "wm_cats": ["Matcha", "Croissants", "Milk_tea"],
