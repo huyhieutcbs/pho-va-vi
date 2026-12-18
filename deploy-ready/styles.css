@@ -2720,8 +2720,15 @@ body.dark-theme .leaflet-popup-tip {
 }
 
 /* ==================== PLANNER SLOT ALTERNATIVES ==================== */
+.timeline-item > * {
+  min-width: 0;
+}
+
 .timeline-alts {
   grid-column: 1 / -1;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
   padding-top: 10px;
   margin-top: 2px;
   border-top: 1px dashed var(--border);
@@ -2738,7 +2745,9 @@ body.dark-theme .leaflet-popup-tip {
 .timeline-alts-chips {
   display: flex;
   gap: 8px;
+  max-width: 100%;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
   padding-bottom: 4px;
   scrollbar-width: thin;
 }
