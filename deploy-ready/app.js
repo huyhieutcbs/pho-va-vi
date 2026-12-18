@@ -1,4 +1,4 @@
-import { AREAS, CATEGORIES, DEFAULT_JOURNAL, DEFAULT_TRIP, PLACES, TIME_SLOTS, TRIP_TEMPLATES } from './data.js?v=21';
+import { AREAS, CATEGORIES, DEFAULT_JOURNAL, DEFAULT_TRIP, PLACES, TIME_SLOTS, TRIP_TEMPLATES } from './data.js?v=22';
 import {
   AREA_LABELS_EN,
   CATEGORY_LABELS_EN,
@@ -6,7 +6,7 @@ import {
   TEMPLATE_EN,
   TIME_SLOT_LABELS_EN,
   UI_STRINGS,
-} from './i18n.js?v=21';
+} from './i18n.js?v=22';
 import {
   ADMIN_PIN,
   clearRuntimeSupabaseConfig,
@@ -25,7 +25,7 @@ import {
   sbUpsertPlace,
   SUPABASE_SCHEMA_SQL,
   testSupabaseConnection,
-} from './supabase-config.js?v=21';
+} from './supabase-config.js?v=22';
 
 const STORAGE_KEYS = {
   favorites: 'phovavi_favorites_v1',
@@ -2058,57 +2058,71 @@ function generateSmartItinerary({ daysCount, dailyBudget, areaFocus, pace, vibes
   const slotSchedule =
     pace === 'relax'
       ? [
-          { slot: 'sang', time: '08:00' },
-          { slot: 'trua', time: '12:00' },
-          { slot: 'chieu', time: '16:00' },
-          { slot: 'toi', time: '19:00' },
+          { slot: 'sang', time: '08:00', targetCats: ['cafe', 'dac-san'] },
+          { slot: 'trua', time: '12:00', targetCats: ['dac-san', 'hai-san'] },
+          { slot: 'chieu', time: '16:00', targetCats: ['bien-thien-nhien', 'tham-quan', 'cafe'] },
+          { slot: 'toi', time: '19:00', targetCats: ['hai-san', 'dac-san', 'tham-quan'] },
         ]
       : [
-          { slot: 'sang', time: '07:00' },
-          { slot: 'sang', time: '09:30' },
-          { slot: 'trua', time: '12:00' },
-          { slot: 'chieu', time: '15:30' },
-          { slot: 'chieu', time: '17:15' },
-          { slot: 'toi', time: '19:30' },
+          { slot: 'sang', time: '07:00', targetCats: ['cafe', 'dac-san'] },
+          { slot: 'sang', time: '09:30', targetCats: ['bien-thien-nhien', 'tham-quan'] },
+          { slot: 'trua', time: '12:00', targetCats: ['dac-san', 'hai-san'] },
+          { slot: 'chieu', time: '15:30', targetCats: ['cafe', 'tham-quan'] },
+          { slot: 'chieu', time: '17:15', targetCats: ['bien-thien-nhien', 'tham-quan'] },
+          { slot: 'toi', time: '19:30', targetCats: ['hai-san', 'dac-san', 'tham-quan'] },
         ];
 
   const usedIds = new Set();
   const days = [];
+  // Group consecutive days by city (e.g. 4 days = Day 1-2 Da Nang -> Day 3-4 Hoi An) so travelers never zigzag
+  const daNangDays = daysCount === 1 ? 0 : Math.ceil(daysCount / 2);
+  let daNangDayIdx = 0;
+  let hoiAnDayIdx = 0;
 
   for (let d = 1; d <= daysCount; d++) {
-    // Cluster geographically by day so travelers don't zigzag between Da Nang & Hoi An
     let dayArea = areaFocus;
     if (areaFocus === 'all') {
       if (daysCount === 1) dayArea = 'all';
-      else dayArea = d % 2 === 1 ? 'danang' : 'hoian';
+      else dayArea = d <= daNangDays ? 'danang' : 'hoian';
     }
 
-    const areaLabelTitle =
-      dayArea === 'danang'
-        ? state.lang === 'en'
-          ? 'Da Nang Coastal & Food Discovery'
-          : 'Khám phá Biển & Ẩm thực Đà Nẵng'
-        : dayArea === 'hoian'
-        ? state.lang === 'en'
-          ? 'Hoi An Heritage & Local Flavors'
-          : 'Di sản Phố Cổ & Đặc sản Hội An'
-        : state.lang === 'en'
-        ? 'Da Nang – Hoi An Express Highlights'
-        : 'Trải nghiệm tinh hoa Đà Nẵng – Hội An';
+    let areaLabelTitle = '';
+    if (dayArea === 'danang') {
+      daNangDayIdx += 1;
+      if (state.lang === 'en') {
+        areaLabelTitle = daNangDayIdx === 1 ? 'Da Nang Coastal & Food Discovery' : 'Son Tra, Bridges & Da Nang Specialties';
+      } else {
+        areaLabelTitle = daNangDayIdx === 1 ? 'Khám phá Biển & Ẩm thực Đà Nẵng' : 'Sơn Trà, Biểu tượng & Đặc sản Đà Thành';
+      }
+    } else if (dayArea === 'hoian') {
+      hoiAnDayIdx += 1;
+      if (state.lang === 'en') {
+        areaLabelTitle = hoiAnDayIdx === 1 ? 'Hoi An Heritage & Local Flavors' : 'An Bang Beach, Coconut Forest & Hoi An Cafes';
+      } else {
+        areaLabelTitle = hoiAnDayIdx === 1 ? 'Di sản Phố Cổ & Đặc sản Hội An' : 'Biển An Bàng, Rừng Dừa & Cà phê Hội An';
+      }
+    } else {
+      areaLabelTitle = state.lang === 'en' ? 'Da Nang – Hoi An Express Highlights' : 'Trải nghiệm tinh hoa Đà Nẵng – Hội An';
+    }
 
     let dayCost = 0;
     const dayItems = [];
 
     for (let sIdx = 0; sIdx < stopsPerDay; sIdx++) {
-      const { slot, time } = slotSchedule[sIdx];
+      const { slot, time, targetCats } = slotSchedule[sIdx];
 
       const scorePlace = (p) => {
         if (usedIds.has(p.id)) return -999;
         if (areaFocus !== 'all' && p.area !== areaFocus) return -999;
-        let score = (getPlaceStats(p).rating || 4.5) * 10;
-        if (dayArea !== 'all' && p.area === dayArea) score += 28;
+        if (dayArea !== 'all' && p.area !== dayArea) return -999;
+        const st = getPlaceStats(p);
+        let score = (st.rating || 4.5) * 10;
+        // Favor curated flagship & high-review spots over random low-review entries
+        if (!p.isBulkCatalog) score += 20;
+        if ((st.count || 0) >= 100) score += 8;
         if ((p.timeSlots || []).includes(slot)) score += 20;
-        if (preferredCats.size === 0 || preferredCats.has(p.category)) score += 22;
+        if (targetCats.includes(p.category)) score += 24;
+        if (preferredCats.size === 0 || preferredCats.has(p.category)) score += 18;
         // Budget fit check
         if (dayCost + p.avgCost <= dailyBudget) {
           score += 18;
@@ -2117,9 +2131,9 @@ function generateSmartItinerary({ daysCount, dailyBudget, areaFocus, pace, vibes
         } else {
           score -= 14;
         }
-        // Keep meals balanced (avoid 2 meals back-to-back if possible)
+        // Keep meals balanced (avoid 2 identical categories back-to-back)
         const prev = dayItems.length ? getPlaceById(dayItems[dayItems.length - 1].placeId) : null;
-        if (prev && prev.category === p.category) score -= 12;
+        if (prev && prev.category === p.category) score -= 18;
         return score;
       };
 
@@ -2550,6 +2564,34 @@ async function rejectPendingPlace(placeId) {
   showToast(`Đã từ chối và xóa "${target.name}".`);
 }
 
+function getSlotFromTime(timeStr = '08:00') {
+  const hour = Number(String(timeStr).split(':')[0]) || 8;
+  if (hour < 11) return 'sang';
+  if (hour < 14) return 'trua';
+  if (hour < 18) return 'chieu';
+  return 'toi';
+}
+
+function getSlotAlternatives(place, timeStr, usedIdsInDay, limit = 5) {
+  const slot = getSlotFromTime(timeStr);
+  const all = getAllPlaces();
+  return all
+    .filter((p) => p.id !== place.id && !usedIdsInDay.has(p.id) && p.area === place.area && p.category === place.category)
+    .sort((a, b) => {
+      const score = (x) => {
+        const st = getPlaceStats(x);
+        return (
+          (!x.isBulkCatalog ? 25 : 0) +
+          ((x.timeSlots || []).includes(slot) ? 15 : 0) +
+          (st.rating || 4.5) * 10 +
+          Math.min(10, Math.log10((st.count || 1) + 1) * 3)
+        );
+      };
+      return score(b) - score(a);
+    })
+    .slice(0, limit);
+}
+
 function renderPlanner() {
   if (state.activeDayIndex >= state.trip.length) {
     state.activeDayIndex = Math.max(0, state.trip.length - 1);
@@ -2603,6 +2645,8 @@ function renderPlanner() {
     return;
   }
 
+  const usedIdsInDay = new Set(currentDay.items.map((it) => it.placeId));
+
   timeline.innerHTML = currentDay.items
     .map((item, idx) => {
       const place = getPlaceById(item.placeId);
@@ -2610,6 +2654,30 @@ function renderPlanner() {
       const cat = getCategoryMeta(place.category);
       const gmapsUrl = getGoogleMapsUrl(place);
       const fallbackImg = DEFAULT_CATEGORY_IMAGES[place.category] || 'images/hero-hoian.jpg';
+      const alts = getSlotAlternatives(place, item.time, usedIdsInDay, 5);
+      const altsHTML = alts.length
+        ? `
+          <div class="timeline-alts">
+            <span class="timeline-alts-label">Gợi ý ${escapeHTML(cat.label)} ngon khác khung ${escapeHTML(item.time)} (chạm để đổi):</span>
+            <div class="timeline-alts-chips">
+              ${alts
+                .map((alt) => {
+                  const altStats = getPlaceStats(alt);
+                  const altFallback = DEFAULT_CATEGORY_IMAGES[alt.category] || 'images/hero-hoian.jpg';
+                  return `
+                    <button type="button" class="alt-place-chip" data-swap-uid="${escapeHTML(item.uid)}" data-swap-place="${escapeHTML(alt.id)}" title="Đổi sang ${escapeHTML(alt.name)} (${escapeHTML(alt.priceRange)})">
+                      <img src="${alt.image}" alt="" loading="lazy" onerror="this.onerror=null;this.src='${altFallback}';" />
+                      <span class="alt-chip-name">${escapeHTML(alt.name)}</span>
+                      <span class="alt-chip-rate">★ ${altStats.rating}</span>
+                    </button>
+                  `;
+                })
+                .join('')}
+            </div>
+          </div>
+        `
+        : '';
+
       return `
         <div class="timeline-item" data-stop-uid="${item.uid}">
           <div class="timeline-time-col">
@@ -2630,6 +2698,7 @@ function renderPlanner() {
             <button class="icon-square-btn" data-move-down="${idx}" title="Đưa xuống sau" ${idx === currentDay.items.length - 1 ? 'disabled style="opacity:.35"' : ''}>↓</button>
             <button class="icon-square-btn danger" data-remove-stop="${item.uid}" title="Xóa điểm này">&times;</button>
           </div>
+          ${altsHTML}
         </div>
       `;
     })
@@ -2637,6 +2706,22 @@ function renderPlanner() {
 
   timeline.querySelectorAll('[data-open-detail]').forEach((el) => {
     el.addEventListener('click', () => openPlaceModal(el.dataset.openDetail));
+  });
+
+  timeline.querySelectorAll('[data-swap-uid]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const target = currentDay.items.find((i) => i.uid === btn.dataset.swapUid);
+      const nextPlace = getPlaceById(btn.dataset.swapPlace);
+      if (!target || !nextPlace) return;
+      target.placeId = nextPlace.id;
+      const localized = getLocalizedPlace(nextPlace);
+      target.note = localized.mustTry?.[0]
+        ? `${state.lang === 'en' ? 'Try' : 'Gợi ý'}: ${localized.mustTry[0]}`
+        : localized.subtitle;
+      saveTrip();
+      renderPlanner();
+      showToast(`Đã đổi khung ${target.time} sang "${nextPlace.name}"!`);
+    });
   });
 
   timeline.querySelectorAll('[data-edit-time]').forEach((input) => {
@@ -3848,7 +3933,7 @@ function init() {
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
     window.addEventListener('load', () => {
       navigator.serviceWorker
-        .register('./sw.js?v=21', { updateViaCache: 'none' })
+        .register('./sw.js?v=22', { updateViaCache: 'none' })
         .then((reg) => reg.update().catch(() => {}))
         .catch(() => {});
     });
