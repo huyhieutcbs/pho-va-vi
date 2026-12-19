@@ -12,6 +12,7 @@ const RUNTIME_KEY = 'phovavi_supabase_runtime_v1';
 export const PENDING_TAG = '__pending__';
 export const EDIT_TAG_PREFIX = '__edit__:';
 export const REVIEW_PHOTO_MARKER = '\n[[PHOTO:';
+export const STORAGE_BUCKET = 'pho-va-vi-photos';
 export const ADMIN_PIN = '2026';
 
 export function parseReviewContent(rawText) {
@@ -22,7 +23,57 @@ export function parseReviewContent(rawText) {
   const rest = str.slice(idx + REVIEW_PHOTO_MARKER.length);
   const endIdx = rest.indexOf(']]');
   const photo = endIdx !== -1 ? rest.slice(0, endIdx).trim() : null;
-  return { text, photo: photo && photo.startsWith('data:image/') ? photo : null };
+  const isValidPhoto =
+    photo && (photo.startsWith('https://') || photo.startsWith('http://') || photo.startsWith('data:image/'));
+  return { text, photo: isValidPhoto ? photo : null };
+}
+
+function dataUrlToBlob(dataUrl) {
+  const m = String(dataUrl || '').match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
+  if (!m) return null;
+  const mime = m[1].toLowerCase();
+  const binStr = atob(m[2]);
+  const bytes = new Uint8Array(binStr.length);
+  for (let i = 0; i < binStr.length; i++) {
+    bytes[i] = binStr.charCodeAt(i);
+  }
+  const ext = mime.includes('png') ? 'png' : mime.includes('webp') ? 'webp' : 'jpg';
+  return { blob: new Blob([bytes], { type: mime }), mime, ext };
+}
+
+export async function sbUploadImage(dataUrl, folder = 'uploads', prefix = 'img') {
+  if (!dataUrl || typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/')) {
+    return null;
+  }
+  const cfg = getActiveSupabaseConfig();
+  if (!cfg.url || !cfg.anonKey) return null;
+  const parsed = dataUrlToBlob(dataUrl);
+  if (!parsed) return null;
+
+  const safePrefix = String(prefix || 'img').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32) || 'img';
+  const safeFolder = String(folder || 'uploads').replace(/[^a-zA-Z0-9_-]/g, '') || 'uploads';
+  const path = `${safeFolder}/${safePrefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}.${parsed.ext}`;
+
+  const headers = {
+    apikey: cfg.anonKey,
+    'Content-Type': parsed.mime,
+    'x-upsert': 'true',
+  };
+  if (cfg.anonKey.startsWith('eyJ')) {
+    headers.Authorization = `Bearer ${cfg.anonKey}`;
+  }
+
+  try {
+    const res = await fetch(`${cfg.url}/storage/v1/object/${STORAGE_BUCKET}/${path}`, {
+      method: 'POST',
+      headers,
+      body: parsed.blob,
+    });
+    if (!res.ok) return null;
+    return `${cfg.url}/storage/v1/object/public/${STORAGE_BUCKET}/${path}`;
+  } catch {
+    return null;
+  }
 }
 
 export const SUPABASE_CONFIG = {
@@ -184,13 +235,20 @@ export async function sbCreatePlace(place) {
     contributor: place.contributor || 'Cộng đồng',
   };
 
+  if (typeof body.image === 'string' && body.image.startsWith('data:image/')) {
+    const uploadedUrl = await sbUploadImage(body.image, 'places', id);
+    if (uploadedUrl) {
+      body.image = uploadedUrl;
+    }
+  }
+
   const res = await fetch(`${cfg.url}/rest/v1/places`, {
     method: 'POST',
     headers: supabaseHeaders(cfg.anonKey, { Prefer: 'return=representation' }),
     body: JSON.stringify(body),
   });
   if (!res.ok) throw new Error('Supabase insert place failed');
-  return { ...place, id, isUserContributed: true, isCommunityShared: true };
+  return { ...place, id, image: body.image, isUserContributed: true, isCommunityShared: true };
 }
 
 export async function sbDeletePlace(placeId) {
@@ -232,7 +290,14 @@ export async function sbApprovePlace(place) {
 export async function sbUpsertPlace(place) {
   const cfg = getActiveSupabaseConfig();
   const cleanTags = (place.tags || []).filter((t) => t !== PENDING_TAG && !String(t).startsWith(EDIT_TAG_PREFIX));
-  const cleanPlace = { ...place, tags: cleanTags, isPending: false, editTargetId: null };
+  let finalImage = place.image;
+  if (typeof finalImage === 'string' && finalImage.startsWith('data:image/')) {
+    const uploadedUrl = await sbUploadImage(finalImage, 'places', place.id || 'edit');
+    if (uploadedUrl) {
+      finalImage = uploadedUrl;
+    }
+  }
+  const cleanPlace = { ...place, image: finalImage, tags: cleanTags, isPending: false, editTargetId: null };
 
   // Try PATCH first (if row exists and UPDATE RLS is enabled)
   try {
@@ -297,8 +362,15 @@ export async function sbListReviews() {
 export async function sbCreateReview(review) {
   const cfg = getActiveSupabaseConfig();
   const id = review.id || `sbrev-${Date.now()}`;
-  const encodedText = review.photo
-    ? `${review.text}${REVIEW_PHOTO_MARKER}${review.photo}]]`
+  let finalPhoto = review.photo || null;
+  if (typeof finalPhoto === 'string' && finalPhoto.startsWith('data:image/')) {
+    const uploadedUrl = await sbUploadImage(finalPhoto, 'reviews', id);
+    if (uploadedUrl) {
+      finalPhoto = uploadedUrl;
+    }
+  }
+  const encodedText = finalPhoto
+    ? `${review.text}${REVIEW_PHOTO_MARKER}${finalPhoto}]]`
     : review.text;
   const body = {
     id,
@@ -315,7 +387,7 @@ export async function sbCreateReview(review) {
     body: JSON.stringify(body),
   });
   if (!res.ok) throw new Error('Supabase insert review failed');
-  return { ...review, id };
+  return { ...review, id, photo: finalPhoto };
 }
 
 export async function sbDeleteReview(reviewId) {
@@ -371,4 +443,13 @@ create policy "Public insert places" on public.places for insert with check (tru
 create policy "Public delete places" on public.places for delete using (true);
 create policy "Public read reviews" on public.reviews for select using (true);
 create policy "Public insert reviews" on public.reviews for insert with check (true);
-create policy "Public delete reviews" on public.reviews for delete using (true);`;
+create policy "Public delete reviews" on public.reviews for delete using (true);
+
+insert into storage.buckets (id, name, public)
+values ('pho-va-vi-photos', 'pho-va-vi-photos', true)
+on conflict (id) do nothing;
+
+create policy "Public read pho-va-vi-photos" on storage.objects
+  for select using (bucket_id = 'pho-va-vi-photos');
+create policy "Public upload pho-va-vi-photos" on storage.objects
+  for insert with check (bucket_id = 'pho-va-vi-photos');`;

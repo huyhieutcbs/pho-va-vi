@@ -63,3 +63,14 @@ create policy "Public insert reviews" on public.reviews
 
 create policy "Public delete reviews" on public.reviews
   for delete using (true);
+
+-- Bucket lưu ảnh cộng đồng (Supabase Storage - miễn phí 1GB)
+insert into storage.buckets (id, name, public)
+values ('pho-va-vi-photos', 'pho-va-vi-photos', true)
+on conflict (id) do nothing;
+
+create policy "Public read pho-va-vi-photos" on storage.objects
+  for select using (bucket_id = 'pho-va-vi-photos');
+
+create policy "Public upload pho-va-vi-photos" on storage.objects
+  for insert with check (bucket_id = 'pho-va-vi-photos');
