@@ -1,4 +1,4 @@
-import { AREAS, CATEGORIES, DEFAULT_JOURNAL, DEFAULT_TRIP, PLACES, TIME_SLOTS, TRIP_TEMPLATES } from './data.js?v=26';
+import { AREAS, CATEGORIES, DEFAULT_JOURNAL, DEFAULT_TRIP, PLACES, TIME_SLOTS, TRIP_TEMPLATES } from './data.js?v=27';
 import {
   AREA_LABELS_EN,
   CATEGORY_LABELS_EN,
@@ -6,7 +6,7 @@ import {
   TEMPLATE_EN,
   TIME_SLOT_LABELS_EN,
   UI_STRINGS,
-} from './i18n.js?v=26';
+} from './i18n.js?v=27';
 import {
   ADMIN_PIN,
   clearRuntimeSupabaseConfig,
@@ -25,7 +25,7 @@ import {
   sbUpsertPlace,
   SUPABASE_SCHEMA_SQL,
   testSupabaseConnection,
-} from './supabase-config.js?v=26';
+} from './supabase-config.js?v=27';
 
 const STORAGE_KEYS = {
   favorites: 'phovavi_favorites_v1',
@@ -1466,11 +1466,13 @@ function initContributePickerMap() {
       zoom: 13,
     });
 
-    window.L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-      attribution: '&copy; OpenStreetMap &copy; CARTO',
-      subdomains: 'abcd',
-      maxZoom: 20,
-    }).addTo(pickerMap);
+    window.L.tileLayer(
+      'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+      {
+        attribution: 'Tiles &copy; Esri',
+        maxZoom: 19,
+      }
+    ).addTo(pickerMap);
 
     const pinIcon = window.L.divIcon({
       className: 'custom-pin-wrapper',
@@ -1529,11 +1531,13 @@ function initMapIfNeeded() {
   });
 
   mapBaseLayers = {
-    voyager: window.L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-      attribution: '&copy; OpenStreetMap &copy; CARTO',
-      subdomains: 'abcd',
-      maxZoom: 20,
-    }),
+    voyager: window.L.tileLayer(
+      'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+      {
+        attribution: 'Tiles &copy; Esri',
+        maxZoom: 19,
+      }
+    ),
     satellite: window.L.layerGroup([
       window.L.tileLayer(
         'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
@@ -1542,11 +1546,13 @@ function initMapIfNeeded() {
           maxZoom: 19,
         }
       ),
-      window.L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager_only_labels/{z}/{x}/{y}{r}.png', {
-        subdomains: 'abcd',
-        maxZoom: 20,
-        opacity: 0.92,
-      }),
+      window.L.tileLayer(
+        'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
+        {
+          maxZoom: 19,
+          opacity: 0.92,
+        }
+      ),
     ]),
     osm: window.L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '&copy; OpenStreetMap contributors',
@@ -3976,7 +3982,7 @@ function init() {
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
     window.addEventListener('load', () => {
       navigator.serviceWorker
-        .register('./sw.js?v=26', { updateViaCache: 'none' })
+        .register('./sw.js?v=27', { updateViaCache: 'none' })
         .then((reg) => reg.update().catch(() => {}))
         .catch(() => {});
     });
