@@ -1,4 +1,4 @@
-import { AREAS, CATEGORIES, DEFAULT_JOURNAL, DEFAULT_TRIP, PLACES, TIME_SLOTS, TRIP_TEMPLATES } from './data.js?v=24';
+import { AREAS, CATEGORIES, DEFAULT_JOURNAL, DEFAULT_TRIP, PLACES, TIME_SLOTS, TRIP_TEMPLATES } from './data.js?v=25';
 import {
   AREA_LABELS_EN,
   CATEGORY_LABELS_EN,
@@ -6,7 +6,7 @@ import {
   TEMPLATE_EN,
   TIME_SLOT_LABELS_EN,
   UI_STRINGS,
-} from './i18n.js?v=24';
+} from './i18n.js?v=25';
 import {
   ADMIN_PIN,
   clearRuntimeSupabaseConfig,
@@ -25,7 +25,7 @@ import {
   sbUpsertPlace,
   SUPABASE_SCHEMA_SQL,
   testSupabaseConnection,
-} from './supabase-config.js?v=24';
+} from './supabase-config.js?v=25';
 
 const STORAGE_KEYS = {
   favorites: 'phovavi_favorites_v1',
@@ -3933,7 +3933,7 @@ function init() {
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
     window.addEventListener('load', () => {
       navigator.serviceWorker
-        .register('./sw.js?v=24', { updateViaCache: 'none' })
+        .register('./sw.js?v=25', { updateViaCache: 'none' })
         .then((reg) => reg.update().catch(() => {}))
         .catch(() => {});
     });
