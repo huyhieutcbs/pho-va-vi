@@ -224,6 +224,11 @@
           </aside>
 
           <div class="map-canvas-wrap">
+            <div class="map-style-switcher" id="map-style-switcher" role="group" aria-label="Chế độ bản đồ">
+              <button type="button" class="map-style-btn active" data-map-style="voyager">🗺️ Sáng đẹp</button>
+              <button type="button" class="map-style-btn" data-map-style="satellite">🛰️ Vệ tinh</button>
+              <button type="button" class="map-style-btn" data-map-style="osm">📍 Chi tiết hẻm</button>
+            </div>
             <div id="leaflet-map" class="leaflet-map"></div>
             <div class="map-legend" id="map-legend"></div>
           </div>
@@ -842,6 +847,6 @@
   </nav>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-  <script type="module" src="app.js?v=25"></script>
+  <script type="module" src="app.js?v=26"></script>
 </body>
 </html>

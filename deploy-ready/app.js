@@ -1,4 +1,4 @@
-import { AREAS, CATEGORIES, DEFAULT_JOURNAL, DEFAULT_TRIP, PLACES, TIME_SLOTS, TRIP_TEMPLATES } from './data.js?v=25';
+import { AREAS, CATEGORIES, DEFAULT_JOURNAL, DEFAULT_TRIP, PLACES, TIME_SLOTS, TRIP_TEMPLATES } from './data.js?v=26';
 import {
   AREA_LABELS_EN,
   CATEGORY_LABELS_EN,
@@ -6,7 +6,7 @@ import {
   TEMPLATE_EN,
   TIME_SLOT_LABELS_EN,
   UI_STRINGS,
-} from './i18n.js?v=25';
+} from './i18n.js?v=26';
 import {
   ADMIN_PIN,
   clearRuntimeSupabaseConfig,
@@ -25,7 +25,7 @@ import {
   sbUpsertPlace,
   SUPABASE_SCHEMA_SQL,
   testSupabaseConnection,
-} from './supabase-config.js?v=25';
+} from './supabase-config.js?v=26';
 
 const STORAGE_KEYS = {
   favorites: 'phovavi_favorites_v1',
@@ -82,6 +82,8 @@ const state = {
 };
 
 let leafletMap = null;
+let mapBaseLayers = null;
+let activeMapStyle = 'voyager';
 let markerLayer = null;
 let routeLayer = null;
 let osmLayer = null;
@@ -1464,9 +1466,10 @@ function initContributePickerMap() {
       zoom: 13,
     });
 
-    window.L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '&copy; OpenStreetMap',
-      maxZoom: 19,
+    window.L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+      attribution: '&copy; OpenStreetMap &copy; CARTO',
+      subdomains: 'abcd',
+      maxZoom: 20,
     }).addTo(pickerMap);
 
     const pinIcon = window.L.divIcon({
@@ -1525,10 +1528,50 @@ function initMapIfNeeded() {
     scrollWheelZoom: true,
   });
 
-  window.L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    attribution: '&copy; OpenStreetMap contributors',
-    maxZoom: 19,
-  }).addTo(leafletMap);
+  mapBaseLayers = {
+    voyager: window.L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+      attribution: '&copy; OpenStreetMap &copy; CARTO',
+      subdomains: 'abcd',
+      maxZoom: 20,
+    }),
+    satellite: window.L.layerGroup([
+      window.L.tileLayer(
+        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+        {
+          attribution: 'Tiles &copy; Esri',
+          maxZoom: 19,
+        }
+      ),
+      window.L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager_only_labels/{z}/{x}/{y}{r}.png', {
+        subdomains: 'abcd',
+        maxZoom: 20,
+        opacity: 0.92,
+      }),
+    ]),
+    osm: window.L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap contributors',
+      maxZoom: 19,
+    }),
+  };
+
+  mapBaseLayers[activeMapStyle].addTo(leafletMap);
+
+  const switcher = document.getElementById('map-style-switcher');
+  if (switcher && !switcher.dataset.bound) {
+    switcher.dataset.bound = '1';
+    switcher.addEventListener('click', (ev) => {
+      const btn = ev.target.closest('[data-map-style]');
+      if (!btn || !mapBaseLayers) return;
+      const nextStyle = btn.dataset.mapStyle;
+      if (!mapBaseLayers[nextStyle] || nextStyle === activeMapStyle) return;
+      leafletMap.removeLayer(mapBaseLayers[activeMapStyle]);
+      activeMapStyle = nextStyle;
+      mapBaseLayers[activeMapStyle].addTo(leafletMap);
+      switcher.querySelectorAll('.map-style-btn').forEach((b) => {
+        b.classList.toggle('active', b.dataset.mapStyle === activeMapStyle);
+      });
+    });
+  }
 
   markerLayer = window.L.layerGroup().addTo(leafletMap);
   routeLayer = window.L.layerGroup().addTo(leafletMap);
@@ -3933,7 +3976,7 @@ function init() {
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
     window.addEventListener('load', () => {
       navigator.serviceWorker
-        .register('./sw.js?v=25', { updateViaCache: 'none' })
+        .register('./sw.js?v=26', { updateViaCache: 'none' })
         .then((reg) => reg.update().catch(() => {}))
         .catch(() => {});
     });

@@ -1224,7 +1224,49 @@ a {
 }
 
 body.dark-theme .leaflet-tile-pane {
-  filter: brightness(0.82) invert(1) contrast(1.06) hue-rotate(200deg) saturate(0.45);
+  filter: brightness(0.95);
+}
+
+.map-style-switcher {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 450;
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.16);
+  backdrop-filter: blur(8px);
+}
+
+body.dark-theme .map-style-switcher {
+  background: rgba(24, 19, 16, 0.9);
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+.map-style-btn {
+  border: none;
+  background: transparent;
+  color: var(--ink);
+  font-size: 0.76rem;
+  font-weight: 600;
+  padding: 5px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s, color 0.15s;
+}
+
+.map-style-btn:hover {
+  background: var(--surface-alt);
+}
+
+.map-style-btn.active {
+  background: var(--primary);
+  color: #fff;
 }
 
 body.dark-theme .leaflet-popup-content-wrapper,
