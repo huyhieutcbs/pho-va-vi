@@ -1,4 +1,4 @@
-import { AREAS, CATEGORIES, DEFAULT_JOURNAL, DEFAULT_TRIP, PLACES, TIME_SLOTS, TRIP_TEMPLATES } from './data.js?v=30';
+import { AREAS, CATEGORIES, DEFAULT_JOURNAL, DEFAULT_TRIP, PLACES, TIME_SLOTS, TRIP_TEMPLATES } from './data.js?v=31';
 import {
   AREA_LABELS_EN,
   CATEGORY_LABELS_EN,
@@ -6,7 +6,7 @@ import {
   TEMPLATE_EN,
   TIME_SLOT_LABELS_EN,
   UI_STRINGS,
-} from './i18n.js?v=30';
+} from './i18n.js?v=31';
 import {
   ADMIN_PIN,
   clearRuntimeSupabaseConfig,
@@ -25,7 +25,7 @@ import {
   sbUpsertPlace,
   SUPABASE_SCHEMA_SQL,
   testSupabaseConnection,
-} from './supabase-config.js?v=30';
+} from './supabase-config.js?v=31';
 
 const STORAGE_KEYS = {
   favorites: 'phovavi_favorites_v1',
@@ -3412,6 +3412,167 @@ async function exportItineraryAsImage() {
   showToast(`📸 Đã lưu ảnh Story "${fileName}" — gửi Zalo hoặc đăng Story ngay!`);
 }
 
+/* ==================== V31: LIVE WEATHER WIDGET (OPEN-METEO) ==================== */
+let weatherCacheData = null;
+let activeWeatherCity = 'danang';
+
+function decodeWeatherCode(code, isDay = 1) {
+  const c = Number(code);
+  if (c === 0) return { icon: isDay ? '☀️' : '🌙', label: isDay ? 'Trời quang nắng đẹp' : 'Đêm quang mây' };
+  if (c === 1 || c === 2) return { icon: isDay ? '🌤️' : '🌙', label: 'Ít mây, dễ chịu' };
+  if (c === 3) return { icon: '☁️', label: 'Nhiều mây mát mẻ' };
+  if (c === 45 || c === 48) return { icon: '🌫️', label: 'Sương mù nhẹ' };
+  if ((c >= 51 && c <= 57) || (c >= 61 && c <= 65) || (c >= 80 && c <= 82)) {
+    return { icon: '🌧️', label: c >= 63 || c >= 81 ? 'Mưa rào' : 'Mưa nhỏ rải rác' };
+  }
+  if (c >= 95) return { icon: '⛈️', label: 'Có mưa dông' };
+  return { icon: isDay ? '⛅' : '☁️', label: 'Có mây' };
+}
+
+function getWeatherTravelTip(current, todayRainProb) {
+  const temp = Number(current?.temperature_2m ?? 26);
+  const rain = Number(todayRainProb ?? 0);
+  if (rain >= 60) {
+    return '☔ Khả năng mưa cao hôm nay — nhớ mang ô nhỏ/áo mưa mỏng và ưu tiên lịch trình quán ăn, cà phê trong nhà hoặc bảo tàng.';
+  }
+  if (temp >= 33) {
+    return '🧴 Trời khá nắng nóng — nên đi biển Mỹ Khê, Bà Nà hoặc dạo phố cổ vào sáng sớm (trước 9h) và chiều mát (sau 16h), mang kem chống nắng nhé.';
+  }
+  if (temp <= 21) {
+    return '🧥 Thời tiết se lạnh cực dễ chịu — mang thêm áo khoác mỏng nếu đi Bà Nà Hills, Sơn Trà hoặc chạy xe buổi tối ven biển.';
+  }
+  return '✨ Thời tiết rất lý tưởng để đi biển, check-in Sơn Trà, dạo Phố Cổ Hội An và thưởng thức ẩm thực đường phố!';
+}
+
+function updateWeatherTopbarPill() {
+  const iconEl = document.getElementById('weather-pill-icon');
+  const tempEl = document.getElementById('weather-pill-temp');
+  const cityEl = document.getElementById('weather-pill-city');
+  if (!iconEl || !tempEl || !weatherCacheData) return;
+
+  const cityData = weatherCacheData[activeWeatherCity] || weatherCacheData.danang;
+  if (!cityData?.current) return;
+  const meta = decodeWeatherCode(cityData.current.weather_code, cityData.current.is_day);
+  const t = Math.round(Number(cityData.current.temperature_2m));
+  iconEl.textContent = meta.icon;
+  tempEl.textContent = `${t}°C`;
+  if (cityEl) cityEl.textContent = activeWeatherCity === 'hoian' ? 'Hội An' : 'Đà Nẵng';
+}
+
+function renderWeatherModalBody() {
+  const container = document.getElementById('weather-modal-content');
+  if (!container) return;
+
+  document.querySelectorAll('.weather-city-tab').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.weatherCity === activeWeatherCity);
+  });
+
+  if (!weatherCacheData) {
+    container.innerHTML = `<p class="form-hint">Đang tải dữ liệu thời tiết thực tế từ Open-Meteo...</p>`;
+    return;
+  }
+
+  const cityData = weatherCacheData[activeWeatherCity] || weatherCacheData.danang;
+  const cur = cityData?.current;
+  const daily = cityData?.daily;
+  if (!cur || !daily) {
+    container.innerHTML = `<p class="form-hint">Chưa lấy được dữ liệu thời tiết lúc này. Hãy thử tải lại sau nhé.</p>`;
+    return;
+  }
+
+  const meta = decodeWeatherCode(cur.weather_code, cur.is_day);
+  const todayRain = daily.precipitation_probability_max?.[0] ?? 0;
+  const tip = getWeatherTravelTip(cur, todayRain);
+  const dayLabels = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
+
+  const forecastRows = (daily.time || [])
+    .slice(0, 5)
+    .map((dateStr, idx) => {
+      const d = new Date(`${dateStr}T12:00:00`);
+      const name = idx === 0 ? 'Hôm nay' : idx === 1 ? 'Ngày mai' : `${dayLabels[d.getDay()]} (${d.getDate()}/${d.getMonth() + 1})`;
+      const dm = decodeWeatherCode(daily.weather_code?.[idx], 1);
+      const rainPct = daily.precipitation_probability_max?.[idx] ?? 0;
+      const tMin = Math.round(daily.temperature_2m_min?.[idx] ?? 22);
+      const tMax = Math.round(daily.temperature_2m_max?.[idx] ?? 28);
+      return `
+        <div class="weather-day-row">
+          <span class="weather-day-name">${name}</span>
+          <span>${dm.icon}</span>
+          <span class="weather-day-rain">💧 ${rainPct}%</span>
+          <span class="weather-day-temps">${tMax}° <span>/ ${tMin}°</span></span>
+        </div>
+      `;
+    })
+    .join('');
+
+  container.innerHTML = `
+    <div class="weather-now-card">
+      <div class="weather-now-left">
+        <span class="weather-now-emoji">${meta.icon}</span>
+        <div>
+          <div class="weather-now-temp">${Math.round(cur.temperature_2m)}°C</div>
+          <div class="weather-now-desc">${meta.label}</div>
+        </div>
+      </div>
+      <div class="weather-now-metrics">
+        <span>Cảm giác như <strong>${Math.round(cur.apparent_temperature)}°C</strong></span>
+        <span>Độ ẩm <strong>${Math.round(cur.relative_humidity_2m)}%</strong></span>
+        <span>Gió <strong>${Math.round(cur.wind_speed_10m)} km/h</strong></span>
+      </div>
+    </div>
+    <div class="weather-travel-tip">${tip}</div>
+    <div class="weather-forecast-title">Dự báo 5 ngày tới · ${activeWeatherCity === 'hoian' ? 'TP. Hội An' : 'TP. Đà Nẵng'}</div>
+    <div class="weather-forecast-list">${forecastRows}</div>
+  `;
+}
+
+async function initLiveWeather() {
+  const cached = loadJSON('phovavi_weather_v1', null);
+  const now = Date.now();
+  if (cached && cached.ts && now - cached.ts < 20 * 60 * 1000 && cached.data?.danang) {
+    weatherCacheData = cached.data;
+    updateWeatherTopbarPill();
+    return;
+  }
+
+  try {
+    const url =
+      'https://api.open-meteo.com/v1/forecast?latitude=16.0544,15.8801&longitude=108.2022,108.3380&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=Asia%2FBangkok&forecast_days=5';
+    const res = await fetch(url);
+    if (!res.ok) throw new Error('weather fetch failed');
+    const json = await res.json();
+    if (Array.isArray(json) && json.length >= 2) {
+      weatherCacheData = { danang: json[0], hoian: json[1] };
+      saveJSON('phovavi_weather_v1', { ts: now, data: weatherCacheData });
+      updateWeatherTopbarPill();
+      if (!document.getElementById('weather-modal')?.classList.contains('hidden')) {
+        renderWeatherModalBody();
+      }
+    }
+  } catch {
+    if (cached?.data?.danang) {
+      weatherCacheData = cached.data;
+      updateWeatherTopbarPill();
+    }
+  }
+}
+
+function openWeatherModal() {
+  const modal = document.getElementById('weather-modal');
+  if (!modal) return;
+  modal.classList.remove('hidden');
+  document.body.style.overflow = 'hidden';
+  renderWeatherModalBody();
+  if (!weatherCacheData) initLiveWeather();
+}
+
+function closeWeatherModal() {
+  const modal = document.getElementById('weather-modal');
+  if (!modal) return;
+  modal.classList.add('hidden');
+  document.body.style.overflow = '';
+}
+
 function initHeroSlideshow() {
   const slides = [...document.querySelectorAll('#hero-slideshow .hero-slide')];
   if (!slides.length) return;
@@ -3461,6 +3622,7 @@ function init() {
   applyTheme(state.theme);
   initHeroSlideshow();
   renderEventNoticeBar();
+  initLiveWeather();
 
   // Language switcher (VI / EN)
   document.querySelectorAll('.lang-btn').forEach((btn) => {
@@ -4055,6 +4217,19 @@ function init() {
   document.getElementById('planner-show-map-btn').addEventListener('click', () => {
     state.mapRouteDay = state.activeDayIndex;
     switchTab('map');
+  });
+
+  document.getElementById('weather-pill-btn')?.addEventListener('click', openWeatherModal);
+  document.getElementById('close-weather-modal')?.addEventListener('click', closeWeatherModal);
+  document.getElementById('weather-modal')?.addEventListener('click', (e) => {
+    if (e.target.id === 'weather-modal') closeWeatherModal();
+  });
+  document.querySelectorAll('.weather-city-tab').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      activeWeatherCity = btn.dataset.weatherCity === 'hoian' ? 'hoian' : 'danang';
+      updateWeatherTopbarPill();
+      renderWeatherModalBody();
+    });
   });
 
   document.getElementById('random-pick-btn')?.addEventListener('click', openRandomModal);
