@@ -1,8 +1,9 @@
-const CACHE_NAME = 'phovavi-pwa-v29';
+const CACHE_NAME = 'phovavi-pwa-v30';
 
 const APP_SHELL = [
   './',
   './index.html',
+  './privacy.html',
   './styles.css',
   './app.js',
   './data.js',
@@ -23,6 +24,7 @@ const APP_SHELL = [
   './images/cau-rong.jpg',
   './images/my-khe-beach.jpg',
   './images/ba-na-golden-bridge.jpg',
+  './images/og-cover.jpg',
 ];
 
 self.addEventListener('install', (event) => {

@@ -205,7 +205,7 @@ export const EXTRA_PLACES = [
     bestTime: 'Tối 18:00 – 20:30',
     address: '3–5 Võ Nguyên Giáp, P. Phước Mỹ, Q. Sơn Trà, Đà Nẵng',
     coords: [16.0642, 108.2465],
-    image: 'https://live.staticflickr.com/2633/3738374075_9c1d8a140f_b.jpg',
+    image: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/d/df/A_la_cuisine%27s_Lobster_Orzo.jpg/960px-A_la_cuisine%27s_Lobster_Orzo.jpg',
     tags: ['Michelin Selected', 'View trực diện biển', 'Tiếp khách sang trọng'],
     mustTry: ['Tôm hùm bông nướng bơ tỏi', 'Cua gạch sốt me', 'Gỏi cá trích Mỹ Khê'],
     localTip: 'Đặt bàn trước khu vực ban công ngoài trời nếu muốn vừa nghe sóng biển Mỹ Khê vừa thưởng thức bữa tối lãng mạn.',

@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chính sách Quyền riêng tư — Phố &amp; Vị</title>
+  <meta name="description" content="Chính sách quyền riêng tư và bảo mật dữ liệu người dùng của ứng dụng du lịch & ẩm thực Phố & Vị (Đà Nẵng – Hội An)." />
+  <link rel="icon" type="image/svg+xml" href="icons/icon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Playfair+Display:wght@700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #FAF6F0;
+      --surface: #FFFFFF;
+      --ink: #221D1A;
+      --muted: #645A53;
+      --border: #E8DFD4;
+      --primary: #B84228;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: 'Be Vietnam Pro', system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.7;
+      padding: 28px 16px 64px;
+    }
+    .wrap {
+      max-width: 780px;
+      margin: 0 auto;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 32px 28px;
+      box-shadow: 0 12px 32px rgba(34, 29, 26, 0.06);
+    }
+    .back-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--primary);
+      text-decoration: none;
+      font-weight: 600;
+      font-size: 0.9rem;
+      margin-bottom: 18px;
+    }
+    h1 {
+      font-family: 'Playfair Display', serif;
+      font-size: 1.9rem;
+      margin: 0 0 6px;
+      line-height: 1.25;
+    }
+    .updated {
+      color: var(--muted);
+      font-size: 0.85rem;
+      margin: 0 0 24px;
+    }
+    h2 {
+      font-size: 1.12rem;
+      color: var(--primary);
+      margin: 26px 0 8px;
+    }
+    p, li { color: var(--ink); font-size: 0.95rem; }
+    ul { padding-left: 20px; }
+    footer {
+      margin-top: 32px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <a class="back-link" href="./index.html">← Quay lại ứng dụng Phố &amp; Vị</a>
+    <h1>Chính sách Quyền riêng tư</h1>
+    <p class="updated">Cập nhật lần cuối: 22/12/2026 · Áp dụng cho Web App, iOS &amp; Android của Phố &amp; Vị</p>
+
+    <p>
+      Ứng dụng <strong>Phố &amp; Vị — Cẩm Nang Du Lịch &amp; Ẩm Thực Đà Nẵng · Hội An</strong> tôn trọng quyền riêng tư của bạn.
+      Ứng dụng không yêu cầu đăng ký tài khoản, không thu thập mật khẩu hay thông tin thanh toán của người dùng.
+    </p>
+
+    <h2>1. Dữ liệu vị trí (GPS)</h2>
+    <p>
+      Khi bạn chủ động nhấn nút <strong>"Gần tôi nhất"</strong> hoặc <strong>"Vị trí của tôi"</strong>, trình duyệt/thiết bị sẽ xin quyền truy cập vị trí hiện tại để tính khoảng cách tới các quán ăn và điểm tham quan lân cận. Tọa độ GPS chỉ được xử lý cục bộ trên thiết bị của bạn và <strong>không</strong> được lưu trữ hay gửi về máy chủ theo dõi.
+    </p>
+
+    <h2>2. Hình ảnh &amp; nội dung do cộng đồng đóng góp</h2>
+    <ul>
+      <li>Khi bạn tự nguyện gửi đề xuất quán mới, đề xuất chỉnh sửa hoặc đăng ảnh đánh giá, ảnh sẽ được nén tối ưu trên thiết bị và tải lên kho lưu trữ <strong>Supabase Storage</strong> công khai để hiển thị trong ứng dụng sau khi kiểm duyệt.</li>
+      <li>Vui lòng không tải lên hình ảnh chứa thông tin cá nhân nhạy cảm (CCCD, thẻ ngân hàng, số điện thoại riêng tư).</li>
+    </ul>
+
+    <h2>3. Lưu trữ cục bộ trên thiết bị (LocalStorage)</h2>
+    <p>
+      Danh sách địa điểm yêu thích, lịch trình chuyến đi, nhật ký cá nhân, chế độ Sáng/Tối và ngôn ngữ (VI/EN) được lưu trực tiếp trong bộ nhớ cục bộ (<code>localStorage</code>) trên thiết bị của bạn. Bạn có thể xóa toàn bộ dữ liệu này bất kỳ lúc nào bằng cách xóa dữ liệu trình duyệt hoặc gỡ ứng dụng.
+    </p>
+
+    <h2>4. Liên kết bên thứ ba</h2>
+    <p>
+      Ứng dụng cung cấp các nút mở nhanh tới <strong>Google Maps</strong> (chỉ đường), <strong>TikTok</strong> và <strong>Facebook</strong> (xem video/bài review thực tế), cũng như lớp bản đồ từ <strong>Esri / OpenStreetMap</strong>. Khi bạn chuyển sang các nền tảng này, chính sách quyền riêng tư của từng nền tảng tương ứng sẽ được áp dụng.
+    </p>
+
+    <h2>5. Yêu cầu xóa dữ liệu &amp; Liên hệ</h2>
+    <p>
+      Nếu bạn muốn gỡ bỏ một đánh giá, hình ảnh hoặc thông tin quán ăn mà bạn đã đóng góp công khai, vui lòng liên hệ quản trị viên Phố &amp; Vị qua trang dự án tại
+      <a href="https://github.com/huyhieutcbs/pho-va-vi" target="_blank" rel="noopener noreferrer">github.com/huyhieutcbs/pho-va-vi</a>. Chúng tôi sẽ xử lý trong vòng 48 giờ.
+    </p>
+
+    <footer>
+      © 2026 Phố &amp; Vị — Cẩm Nang Du Lịch &amp; Ẩm Thực Đà Nẵng · Hội An.
+    </footer>
+  </main>
+</body>
+</html>

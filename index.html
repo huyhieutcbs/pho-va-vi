@@ -4,7 +4,22 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Phố &amp; Vị — Cẩm Nang Du Lịch &amp; Ẩm Thực Đà Nẵng · Hội An</title>
-  <meta name="description" content="Cẩm nang du lịch, review quán ngon, bản đồ tương tác và trợ lý lập lịch trình Đà Nẵng – Hội An." />
+  <meta name="description" content="Cẩm nang du lịch, review 500+ quán ngon Michelin & Hot MXH, bản đồ chỉ đường tương tác và trợ lý lập lịch trình Đà Nẵng – Hội An." />
+  <link rel="canonical" href="https://pho-va-vi.netlify.app/" />
+  <meta property="og:type" content="website" />
+  <meta property="og:locale" content="vi_VN" />
+  <meta property="og:site_name" content="Phố &amp; Vị" />
+  <meta property="og:url" content="https://pho-va-vi.netlify.app/" />
+  <meta property="og:title" content="Phố &amp; Vị — Cẩm Nang Du Lịch &amp; Ẩm Thực Đà Nẵng · Hội An" />
+  <meta property="og:description" content="Khám phá 515+ quán ngon bản địa, Michelin Bib Gourmand, điểm check-in Hot MXH, bản đồ 3 chế độ và tạo lịch trình tự động Đà Nẵng – Hội An." />
+  <meta property="og:image" content="https://pho-va-vi.netlify.app/images/og-cover.jpg" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Phố &amp; Vị — Cẩm Nang Du Lịch &amp; Ẩm Thực Đà Nẵng · Hội An" />
+  <meta name="twitter:description" content="515+ quán ngon Michelin &amp; Hot MXH, bản đồ tương tác và lập lịch trình thông minh Đà Nẵng – Hội An." />
+  <meta name="twitter:image" content="https://pho-va-vi.netlify.app/images/og-cover.jpg" />
+  <!-- Optional Analytics: paste Cloudflare Web Analytics or GA4 script here when ready -->
   <meta name="theme-color" content="#B84228" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
@@ -130,6 +145,9 @@
 
       <!-- Filter & Search Bar -->
       <div class="container explore-body" id="explore-list-anchor">
+        <!-- Smart Live Event Notice Bar -->
+        <div class="event-notice-bar hidden" id="event-notice-bar" role="status" aria-live="polite"></div>
+
         <div class="filter-panel">
           <div class="filter-top-row">
             <div class="search-box">
@@ -161,6 +179,7 @@
             <div class="quick-filter-bar">
               <span class="filter-row-label">Lọc nhanh:</span>
               <button type="button" class="quick-pill" id="trending-btn">🔥 Hot MXH</button>
+              <button type="button" class="quick-pill accent-pill" id="random-pick-btn">🎲 Hôm nay ăn gì?</button>
               <button type="button" class="quick-pill" id="open-now-btn">🟢 Đang mở cửa</button>
               <button type="button" class="quick-pill" id="high-rated-btn">★ Đánh giá ≥ 4.7</button>
               <button type="button" class="quick-pill" id="budget-btn">💸 Bình dân &lt; 60k</button>
@@ -254,7 +273,10 @@
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
               <span id="planner-share-link-label">Chia sẻ link</span>
             </button>
-            <button class="btn btn-primary btn-sm" id="planner-print-btn">
+            <button class="btn btn-primary btn-sm" id="planner-export-image-btn" title="Xuất lịch trình ngày này thành ảnh dọc đẹp để gửi Zalo / đăng Story">
+              📸 <span id="planner-export-image-label">Lưu ảnh Story</span>
+            </button>
+            <button class="btn btn-outline btn-sm" id="planner-print-btn">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
               <span id="planner-print-label">In / Xuất PDF</span>
             </button>
@@ -477,6 +499,17 @@
       </div>
     </section>
   </main>
+
+  <footer class="app-footer no-print">
+    <div class="container app-footer-inner">
+      <span>© 2026 <strong>Phố &amp; Vị</strong> · Cẩm nang Đà Nẵng – Hội An</span>
+      <div class="app-footer-links">
+        <a href="privacy.html">Chính sách quyền riêng tư</a>
+        <span>·</span>
+        <button type="button" class="footer-link-btn" id="footer-random-btn">🎲 Hôm nay ăn gì?</button>
+      </div>
+    </div>
+  </footer>
 
   <!-- ==================== PRINTABLE ITINERARY SHEET (PDF) ==================== -->
   <section id="print-itinerary-sheet" class="print-only" aria-hidden="true"></section>
@@ -815,6 +848,7 @@
         </div>
 
         <div id="admin-panel-body" class="hidden">
+          <div id="admin-analytics-box" class="admin-analytics-grid"></div>
           <div class="admin-panel-toolbar">
             <strong id="admin-pending-summary">Đang có 0 quán chờ duyệt</strong>
             <div class="admin-toolbar-actions">
@@ -824,6 +858,36 @@
           </div>
           <div id="admin-pending-list" class="admin-pending-list"></div>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== RANDOM PICKER ("HÔM NAY ĂN GÌ?") MODAL ==================== -->
+  <div class="modal-backdrop hidden no-print" id="random-modal" role="dialog" aria-modal="true" aria-labelledby="random-modal-title">
+    <div class="modal-dialog modal-sm">
+      <button class="modal-close" id="close-random-modal" aria-label="Đóng">&times;</button>
+      <div class="modal-body-pad">
+        <div class="section-eyebrow">Gợi ý thông minh · Không lo phân vân</div>
+        <h3 id="random-modal-title">🎲 Hôm nay ăn gì / đi đâu?</h3>
+        <div class="random-filters">
+          <select id="random-area" class="select-input">
+            <option value="all">Đà Nẵng &amp; Hội An</option>
+            <option value="danang">Chỉ Đà Nẵng</option>
+            <option value="hoian">Chỉ Hội An</option>
+          </select>
+          <select id="random-category" class="select-input">
+            <option value="food">🍜 Ăn uống (Đặc sản + Hải sản)</option>
+            <option value="cafe">☕ Cà phê &amp; Tráng miệng</option>
+            <option value="all">✨ Tất cả địa điểm</option>
+          </select>
+          <select id="random-budget" class="select-input">
+            <option value="0">Mọi mức giá</option>
+            <option value="60000">Bình dân &lt; 60k</option>
+            <option value="150000">Vừa phải &lt; 150k</option>
+          </select>
+        </div>
+        <button type="button" class="btn btn-primary full-width" id="random-spin-btn">🎲 Quay gợi ý ngay!</button>
+        <div id="random-result-box" class="random-result-box hidden"></div>
       </div>
     </div>
   </div>
@@ -852,6 +916,6 @@
   </nav>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-  <script type="module" src="app.js?v=29"></script>
+  <script type="module" src="app.js?v=30"></script>
 </body>
 </html>

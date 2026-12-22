@@ -1,4 +1,4 @@
-import { AREAS, CATEGORIES, DEFAULT_JOURNAL, DEFAULT_TRIP, PLACES, TIME_SLOTS, TRIP_TEMPLATES } from './data.js?v=29';
+import { AREAS, CATEGORIES, DEFAULT_JOURNAL, DEFAULT_TRIP, PLACES, TIME_SLOTS, TRIP_TEMPLATES } from './data.js?v=30';
 import {
   AREA_LABELS_EN,
   CATEGORY_LABELS_EN,
@@ -6,7 +6,7 @@ import {
   TEMPLATE_EN,
   TIME_SLOT_LABELS_EN,
   UI_STRINGS,
-} from './i18n.js?v=29';
+} from './i18n.js?v=30';
 import {
   ADMIN_PIN,
   clearRuntimeSupabaseConfig,
@@ -25,7 +25,7 @@ import {
   sbUpsertPlace,
   SUPABASE_SCHEMA_SQL,
   testSupabaseConnection,
-} from './supabase-config.js?v=29';
+} from './supabase-config.js?v=30';
 
 const STORAGE_KEYS = {
   favorites: 'phovavi_favorites_v1',
@@ -2528,6 +2528,19 @@ function renderAdminPanel() {
   if (!state.isAdmin) return;
 
   const pending = getPendingPlaces();
+  const analyticsBox = document.getElementById('admin-analytics-box');
+  if (analyticsBox) {
+    const allPublic = getAllPlaces();
+    const trendingCount = allPublic.filter(isTrendingPlace).length;
+    const totalReviews = allPublic.reduce((s, p) => s + getPlaceStats(p).count, 0);
+    const usage = loadJSON('phovavi_usage_v1', { visits: 1, randomSpins: 0, storyExports: 0 });
+    analyticsBox.innerHTML = `
+      <div class="admin-stat-tile"><strong>${allPublic.length}</strong><span>Tổng địa điểm</span></div>
+      <div class="admin-stat-tile"><strong>${trendingCount}</strong><span>🔥 Hot MXH</span></div>
+      <div class="admin-stat-tile"><strong>${totalReviews.toLocaleString('vi-VN')}</strong><span>Tổng đánh giá</span></div>
+      <div class="admin-stat-tile"><strong>${usage.visits || 1}</strong><span>Lượt mở máy này</span></div>
+    `;
+  }
   if (summaryEl) {
     summaryEl.textContent = `Đang có ${pending.length} mục chờ duyệt`;
   }
@@ -3131,6 +3144,274 @@ function refreshAllViews() {
   }
 }
 
+function trackAppEvent(key) {
+  const usage = loadJSON('phovavi_usage_v1', { visits: 0, randomSpins: 0, storyExports: 0 });
+  usage[key] = (Number(usage[key]) || 0) + 1;
+  saveJSON('phovavi_usage_v1', usage);
+}
+
+function renderEventNoticeBar() {
+  const bar = document.getElementById('event-notice-bar');
+  if (!bar) return;
+  const now = new Date();
+  const dow = now.getDay(); // 0=CN, 5=T6, 6=T7
+  const isDragonNight = dow === 5 || dow === 6 || dow === 0;
+  const dayNames = ['Chủ Nhật', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7'];
+
+  bar.classList.remove('hidden');
+  if (isDragonNight) {
+    bar.innerHTML = `
+      <div class="event-notice-main">
+        <span class="event-notice-badge">🐉 TỐI NAY · 21:00</span>
+        <span><strong>${dayNames[dow]}</strong>: <strong>Cầu Rồng phun lửa &amp; nước</strong> (nên có mặt lúc 20:30 ở bờ Đông đường Trần Hưng Đạo). 🏮 Phố cổ Hội An lên đèn từ 18:00.</span>
+      </div>
+      <div class="event-notice-actions">
+        <button type="button" class="btn btn-outline btn-sm" id="event-jump-dragon">Xem Cầu Rồng</button>
+        <button type="button" class="btn btn-outline btn-sm" id="event-jump-hoian">Phố Cổ Hội An</button>
+      </div>
+    `;
+  } else {
+    bar.innerHTML = `
+      <div class="event-notice-main">
+        <span class="event-notice-badge">✨ LỊCH SỰ KIỆN</span>
+        <span><strong>Cầu Rồng phun lửa &amp; nước</strong> diễn ra 21:00 tối Thứ 6 – Thứ 7 – Chủ Nhật · <strong>Phố cổ Hội An</strong> lên đèn hoa đăng rực rỡ từ 18:00 hằng đêm.</span>
+      </div>
+      <div class="event-notice-actions">
+        <button type="button" class="btn btn-outline btn-sm" id="event-jump-dragon">Cầu Rồng</button>
+        <button type="button" class="btn btn-outline btn-sm" id="event-jump-hoian">Phố Cổ Hội An</button>
+      </div>
+    `;
+  }
+
+  document.getElementById('event-jump-dragon')?.addEventListener('click', () => openPlaceModal('cau-rong'));
+  document.getElementById('event-jump-hoian')?.addEventListener('click', () => openPlaceModal('pho-co-hoi-an'));
+}
+
+let randomSpinTimer = null;
+
+function openRandomModal() {
+  const modal = document.getElementById('random-modal');
+  if (!modal) return;
+  modal.classList.remove('hidden');
+  document.body.style.overflow = 'hidden';
+  spinRandomPlace();
+}
+
+function closeRandomModal() {
+  const modal = document.getElementById('random-modal');
+  if (!modal) return;
+  modal.classList.add('hidden');
+  document.body.style.overflow = '';
+  if (randomSpinTimer) {
+    clearInterval(randomSpinTimer);
+    randomSpinTimer = null;
+  }
+}
+
+function renderRandomResultCard(place, isSpinning = false) {
+  const box = document.getElementById('random-result-box');
+  if (!box || !place) return;
+  const stats = getPlaceStats(place);
+  const fallbackImg = DEFAULT_CATEGORY_IMAGES[place.category] || 'images/hero-hoian.jpg';
+  const gmapsUrl = getGoogleMapsUrl(place);
+  box.classList.remove('hidden');
+  box.classList.toggle('is-spinning', isSpinning);
+  box.innerHTML = `
+    <img class="random-result-img" src="${place.image}" alt="${escapeHTML(place.name)}" onerror="this.onerror=null;this.src='${fallbackImg}';" />
+    <div class="random-result-body">
+      <h4>${escapeHTML(place.name)}</h4>
+      <p class="random-result-meta">★ ${stats.rating} (${stats.count}) · ${escapeHTML(place.areaLabel)} · ${escapeHTML(place.priceRange || '')}</p>
+      <p class="random-result-desc">${escapeHTML(place.subtitle || place.description || '')}</p>
+      <div class="random-result-actions">
+        <button type="button" class="btn btn-primary btn-sm" id="random-open-detail">Xem chi tiết</button>
+        <a class="btn btn-teal btn-sm" href="${gmapsUrl}" target="_blank" rel="noopener noreferrer">Chỉ đường Google Maps</a>
+        <button type="button" class="btn btn-outline btn-sm" id="random-spin-again">🎲 Quay lại</button>
+      </div>
+    </div>
+  `;
+  if (!isSpinning) {
+    document.getElementById('random-open-detail')?.addEventListener('click', () => {
+      closeRandomModal();
+      openPlaceModal(place.id);
+    });
+    document.getElementById('random-spin-again')?.addEventListener('click', spinRandomPlace);
+  }
+}
+
+function spinRandomPlace() {
+  const area = document.getElementById('random-area')?.value || 'all';
+  const catFilter = document.getElementById('random-category')?.value || 'food';
+  const maxBudget = Number(document.getElementById('random-budget')?.value || '0');
+
+  let pool = getAllPlaces().filter((p) => {
+    if (area !== 'all' && p.area !== area) return false;
+    if (catFilter === 'food' && p.category !== 'dac-san' && p.category !== 'hai-san') return false;
+    if (catFilter === 'cafe' && p.category !== 'cafe') return false;
+    if (maxBudget > 0 && (Number(p.avgCost) || 0) > maxBudget) return false;
+    return true;
+  });
+
+  if (!pool.length) {
+    showToast('Không có quán khớp bộ lọc này — hãy nới rộng mức giá hoặc khu vực nhé!');
+    return;
+  }
+
+  const curatedPool = pool.filter((p) => getPlaceStats(p).rating >= 4.5);
+  const finalPool = curatedPool.length >= 4 ? curatedPool : pool;
+
+  if (randomSpinTimer) clearInterval(randomSpinTimer);
+  let ticks = 0;
+  randomSpinTimer = setInterval(() => {
+    const sample = finalPool[Math.floor(Math.random() * finalPool.length)];
+    ticks += 1;
+    if (ticks >= 7) {
+      clearInterval(randomSpinTimer);
+      randomSpinTimer = null;
+      renderRandomResultCard(sample, false);
+      trackAppEvent('randomSpins');
+    } else {
+      renderRandomResultCard(sample, true);
+    }
+  }, 80);
+}
+
+function wrapCanvasText(ctx, text, maxWidth, maxLines = 2) {
+  const words = String(text || '').split(/\s+/);
+  const lines = [];
+  let line = '';
+  for (const w of words) {
+    const test = line ? `${line} ${w}` : w;
+    if (ctx.measureText(test).width > maxWidth && line) {
+      lines.push(line);
+      line = w;
+      if (lines.length >= maxLines - 1) break;
+    } else {
+      line = test;
+    }
+  }
+  if (line) lines.push(line);
+  return lines.slice(0, maxLines);
+}
+
+async function exportItineraryAsImage() {
+  const day = state.trip[state.activeDayIndex] || state.trip[0];
+  if (!day || !day.items?.length) {
+    showToast('Ngày này chưa có điểm dừng nào để xuất ảnh!');
+    return;
+  }
+
+  const canvas = document.createElement('canvas');
+  canvas.width = 1080;
+  canvas.height = 1920;
+  const ctx = canvas.getContext('2d');
+
+  const bg = ctx.createLinearGradient(0, 0, 1080, 1920);
+  bg.addColorStop(0, '#1D1815');
+  bg.addColorStop(0.55, '#29211C');
+  bg.addColorStop(1, '#191411');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, 1080, 1920);
+
+  const glow = ctx.createRadialGradient(900, 180, 40, 900, 180, 520);
+  glow.addColorStop(0, 'rgba(184, 66, 40, 0.35)');
+  glow.addColorStop(1, 'rgba(184, 66, 40, 0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, 1080, 900);
+
+  ctx.fillStyle = '#B84228';
+  ctx.beginPath();
+  ctx.roundRect(72, 86, 400, 54, 27);
+  ctx.fill();
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = '700 24px "Be Vietnam Pro", system-ui, sans-serif';
+  ctx.fillText('PHỐ & VỊ · ĐÀ NẴNG – HỘI AN', 98, 121);
+
+  ctx.fillStyle = '#FAF6F0';
+  ctx.font = '700 54px "Playfair Display", Georgia, serif';
+  const titleLines = wrapCanvasText(ctx, day.title || `Ngày ${day.day}`, 936, 2);
+  let y = 212;
+  for (const tl of titleLines) {
+    ctx.fillText(tl, 72, y);
+    y += 68;
+  }
+
+  const dayCost = day.items.reduce((s, it) => {
+    const pl = getPlaceById(it.placeId);
+    return s + (Number(pl?.avgCost) || 0);
+  }, 0);
+
+  ctx.fillStyle = '#E5B267';
+  ctx.font = '600 28px "Be Vietnam Pro", system-ui, sans-serif';
+  ctx.fillText(`${day.items.length} điểm dừng · Chi phí dự kiến ~${formatVND(dayCost)} / người`, 72, y + 12);
+
+  y += 72;
+  const maxItems = Math.min(day.items.length, 7);
+  const cardH = Math.min(185, Math.floor((1420 - y) / Math.max(maxItems, 1)) - 22);
+
+  for (let i = 0; i < maxItems; i++) {
+    const it = day.items[i];
+    const pl = getPlaceById(it.placeId);
+    if (!pl) continue;
+
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.06)';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(72, y, 936, cardH, 24);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#B84228';
+    ctx.beginPath();
+    ctx.roundRect(96, y + 26, 132, 48, 24);
+    ctx.fill();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = '700 26px "Be Vietnam Pro", system-ui, sans-serif';
+    ctx.fillText(it.time || '08:00', 122, y + 59);
+
+    ctx.fillStyle = '#FAF6F0';
+    ctx.font = '700 32px "Be Vietnam Pro", system-ui, sans-serif';
+    const nameStr = pl.name.length > 34 ? pl.name.slice(0, 33) + '…' : pl.name;
+    ctx.fillText(nameStr, 252, y + 60);
+
+    ctx.fillStyle = '#C8BEB5';
+    ctx.font = '500 24px "Be Vietnam Pro", system-ui, sans-serif';
+    ctx.fillText(`📍 ${pl.areaLabel || ''}  ·  ★ ${getPlaceStats(pl).rating}  ·  ~${formatVND(pl.avgCost || 0)}`, 252, y + 104);
+
+    if (cardH >= 145) {
+      ctx.fillStyle = '#E5B267';
+      ctx.font = '400 22px "Be Vietnam Pro", system-ui, sans-serif';
+      const noteText = (it.note || pl.subtitle || '').slice(0, 56);
+      ctx.fillText(`✨ ${noteText}`, 252, y + 144);
+    }
+
+    y += cardH + 22;
+  }
+
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+  ctx.beginPath();
+  ctx.roundRect(72, 1730, 936, 118, 24);
+  ctx.fill();
+  ctx.fillStyle = '#FAF6F0';
+  ctx.font = '700 28px "Be Vietnam Pro", system-ui, sans-serif';
+  ctx.fillText('Tạo lịch trình Đà Nẵng – Hội An miễn phí tại:', 108, 1782);
+  ctx.fillStyle = '#E5B267';
+  ctx.font = '700 32px "Be Vietnam Pro", system-ui, sans-serif';
+  ctx.fillText('pho-va-vi.netlify.app', 108, 1826);
+
+  trackAppEvent('storyExports');
+
+  const fileName = `lich-trinh-ngay-${day.day}-pho-va-vi.png`;
+  const dataUrl = canvas.toDataURL('image/png');
+  const link = document.createElement('a');
+  link.href = dataUrl;
+  link.download = fileName;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  showToast(`📸 Đã lưu ảnh Story "${fileName}" — gửi Zalo hoặc đăng Story ngay!`);
+}
+
 function initHeroSlideshow() {
   const slides = [...document.querySelectorAll('#hero-slideshow .hero-slide')];
   if (!slides.length) return;
@@ -3176,8 +3457,10 @@ function initHeroSlideshow() {
 
 /* ==================== BOOTSTRAP & EVENTS ==================== */
 function init() {
+  trackAppEvent('visits');
   applyTheme(state.theme);
   initHeroSlideshow();
+  renderEventNoticeBar();
 
   // Language switcher (VI / EN)
   document.querySelectorAll('.lang-btn').forEach((btn) => {
@@ -3774,6 +4057,15 @@ function init() {
     switchTab('map');
   });
 
+  document.getElementById('random-pick-btn')?.addEventListener('click', openRandomModal);
+  document.getElementById('footer-random-btn')?.addEventListener('click', openRandomModal);
+  document.getElementById('close-random-modal')?.addEventListener('click', closeRandomModal);
+  document.getElementById('random-spin-btn')?.addEventListener('click', spinRandomPlace);
+  document.getElementById('random-modal')?.addEventListener('click', (e) => {
+    if (e.target.id === 'random-modal') closeRandomModal();
+  });
+
+  document.getElementById('planner-export-image-btn')?.addEventListener('click', exportItineraryAsImage);
   document.getElementById('planner-print-btn').addEventListener('click', buildPrintableSheetAndPrint);
   document.getElementById('planner-copy-btn').addEventListener('click', copyItineraryToClipboard);
   document.getElementById('planner-export-json-btn').addEventListener('click', exportBackupJSON);

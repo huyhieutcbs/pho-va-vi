@@ -12,6 +12,7 @@ DIST = ROOT / "deploy-ready"
 
 FILES_TO_COPY = [
     "index.html",
+    "privacy.html",
     "styles.css",
     "app.js",
     "data.js",
