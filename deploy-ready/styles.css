@@ -3167,11 +3167,15 @@ body.dark-theme .leaflet-popup-tip {
 
 .weather-modal-head {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
+  flex-direction: column;
+  align-items: flex-start;
   gap: 10px;
-  flex-wrap: wrap;
   margin-bottom: 14px;
+  padding-right: 44px;
+}
+
+#weather-modal .modal-body-pad {
+  padding: 26px 22px 22px;
 }
 
 .weather-modal-head h3 {
@@ -3307,22 +3311,58 @@ body.dark-theme .leaflet-popup-tip {
   font-weight: 400;
 }
 
-@media (max-width: 480px) {
+@media (max-width: 1280px) {
+  .weather-pill-city {
+    display: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .topbar .container {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
   .topbar-inner {
     gap: 6px;
+    height: 62px;
   }
-  .topbar-utilities {
-    gap: 5px;
+  .brand {
+    gap: 8px;
+  }
+  .brand-mark {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
   }
   .brand-title {
-    font-size: 1rem;
+    font-size: 0.96rem;
+    line-height: 1.1;
   }
   .brand-sub {
-    font-size: 0.66rem;
+    display: none;
+  }
+  .topbar-utilities {
+    gap: 4px;
+  }
+  .lang-switch {
+    padding: 2px;
+  }
+  .lang-btn {
+    padding: 3px 6px;
+    font-size: 0.68rem;
+  }
+  #install-pwa-btn,
+  #topbar-contribute-btn,
+  #theme-toggle-btn {
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    justify-content: center;
   }
   .weather-pill-btn {
-    padding: 0 8px;
-    height: 34px;
-    font-size: 0.78rem;
+    padding: 0 7px;
+    height: 32px;
+    font-size: 0.75rem;
+    gap: 3px;
   }
 }
