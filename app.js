@@ -1,4 +1,4 @@
-import { AREAS, CATEGORIES, DEFAULT_JOURNAL, DEFAULT_TRIP, PLACES, TIME_SLOTS, TRIP_TEMPLATES } from './data.js?v=28';
+import { AREAS, CATEGORIES, DEFAULT_JOURNAL, DEFAULT_TRIP, PLACES, TIME_SLOTS, TRIP_TEMPLATES } from './data.js?v=29';
 import {
   AREA_LABELS_EN,
   CATEGORY_LABELS_EN,
@@ -6,7 +6,7 @@ import {
   TEMPLATE_EN,
   TIME_SLOT_LABELS_EN,
   UI_STRINGS,
-} from './i18n.js?v=28';
+} from './i18n.js?v=29';
 import {
   ADMIN_PIN,
   clearRuntimeSupabaseConfig,
@@ -25,7 +25,7 @@ import {
   sbUpsertPlace,
   SUPABASE_SCHEMA_SQL,
   testSupabaseConnection,
-} from './supabase-config.js?v=28';
+} from './supabase-config.js?v=29';
 
 const STORAGE_KEYS = {
   favorites: 'phovavi_favorites_v1',
@@ -58,6 +58,7 @@ const state = {
   timeSlot: 'all',
   minRating: 0,
   openNow: false,
+  trendingOnly: false,
   budgetOnly: false,
   veganOnly: false,
   lateNightOnly: false,
@@ -214,6 +215,13 @@ function isVeganPlace(place) {
     [place.name, place.subtitle, place.description, ...(place.tags || [])].join(' ')
   );
   return /\b(chay|vegan|vegetarian)\b/.test(text);
+}
+
+function isTrendingPlace(place) {
+  const text = normalizeText(
+    [place.name, place.subtitle, ...(place.tags || [])].join(' ')
+  );
+  return /\b(hot mxh|michelin|tiktok|santorini|viral)\b/.test(text);
 }
 
 function checkRateLimit(actionKey, cooldownMs = 30000) {
@@ -895,6 +903,7 @@ function renderExploreFilters() {
     });
   });
 
+  document.getElementById('trending-btn')?.classList.toggle('active', state.trendingOnly);
   document.getElementById('open-now-btn')?.classList.toggle('active', state.openNow);
   document.getElementById('high-rated-btn')?.classList.toggle('active', state.minRating >= 4.7);
   document.getElementById('budget-btn')?.classList.toggle('active', state.budgetOnly);
@@ -910,6 +919,7 @@ function getFilteredPlaces() {
     if (state.category !== 'all' && p.category !== state.category) return false;
     if (state.timeSlot !== 'all' && !(p.timeSlots || []).includes(state.timeSlot)) return false;
     if (state.minRating > 0 && getPlaceStats(p).rating < state.minRating) return false;
+    if (state.trendingOnly && !isTrendingPlace(p)) return false;
     if (state.openNow && !getOpenStatus(p.openHours).isOpen) return false;
     if (state.budgetOnly && (Number(p.avgCost) || 0) > 60000) return false;
     if (state.veganOnly && !isVeganPlace(p)) return false;
@@ -1037,6 +1047,7 @@ function renderPlacesGrid() {
     state.timeSlot !== 'all' ||
     state.minRating > 0 ||
     state.openNow ||
+    state.trendingOnly ||
     state.budgetOnly ||
     state.veganOnly ||
     state.lateNightOnly ||
@@ -1086,6 +1097,7 @@ function resetExploreFilters() {
   state.timeSlot = 'all';
   state.minRating = 0;
   state.openNow = false;
+  state.trendingOnly = false;
   state.budgetOnly = false;
   state.veganOnly = false;
   state.lateNightOnly = false;
@@ -1130,6 +1142,9 @@ function openPlaceModal(placeId) {
   const fallbackImg = DEFAULT_CATEGORY_IMAGES[place.category] || 'images/hero-hoian.jpg';
   const gmapsUrl = getGoogleMapsUrl(place);
   const gmapsPlaceUrl = getGoogleMapsPlaceUrl(place);
+  const socialQuery = encodeURIComponent(`${place.name.replace(/\(.*?\)/g, '').trim()} ${place.area === 'hoian' ? 'Hội An' : 'Đà Nẵng'}`);
+  const tiktokSearchUrl = `https://www.tiktok.com/search?q=${socialQuery}`;
+  const facebookSearchUrl = `https://www.facebook.com/search/top?q=${socialQuery}`;
 
   const modal = document.getElementById('place-modal');
   const body = document.getElementById('place-modal-body');
@@ -1157,6 +1172,12 @@ function openPlaceModal(placeId) {
         </a>
         <a class="btn btn-outline btn-sm" href="${gmapsPlaceUrl}" target="_blank" rel="noopener noreferrer">
           ★ ${t('btnReviewsGmaps')}
+        </a>
+        <a class="btn btn-outline btn-sm" href="${tiktokSearchUrl}" target="_blank" rel="noopener noreferrer" title="Xem video review thực tế trên TikTok">
+          🎵 Review TikTok
+        </a>
+        <a class="btn btn-outline btn-sm" href="${facebookSearchUrl}" target="_blank" rel="noopener noreferrer" title="Xem bài review trên Facebook">
+          📘 Facebook
         </a>
         <button class="btn btn-outline btn-sm" id="modal-fav-btn">${isFav ? t('btnSaved') : t('btnSaveFav')}</button>
         <button class="btn btn-outline btn-sm" id="modal-view-map-btn">${t('btnViewOnMap')}</button>
@@ -3591,6 +3612,13 @@ function init() {
 
   document.getElementById('vegan-btn')?.addEventListener('click', () => {
     state.veganOnly = !state.veganOnly;
+    state.visibleCount = PAGE_SIZE;
+    renderExploreFilters();
+    renderPlacesGrid();
+  });
+
+  document.getElementById('trending-btn')?.addEventListener('click', () => {
+    state.trendingOnly = !state.trendingOnly;
     state.visibleCount = PAGE_SIZE;
     renderExploreFilters();
     renderPlacesGrid();
