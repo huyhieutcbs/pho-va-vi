@@ -1,4 +1,4 @@
-import { AREAS, CATEGORIES, DEFAULT_JOURNAL, DEFAULT_TRIP, PLACES, TIME_SLOTS, TRIP_TEMPLATES } from './data.js?v=27';
+import { AREAS, CATEGORIES, DEFAULT_JOURNAL, DEFAULT_TRIP, PLACES, TIME_SLOTS, TRIP_TEMPLATES } from './data.js?v=28';
 import {
   AREA_LABELS_EN,
   CATEGORY_LABELS_EN,
@@ -6,7 +6,7 @@ import {
   TEMPLATE_EN,
   TIME_SLOT_LABELS_EN,
   UI_STRINGS,
-} from './i18n.js?v=27';
+} from './i18n.js?v=28';
 import {
   ADMIN_PIN,
   clearRuntimeSupabaseConfig,
@@ -25,7 +25,7 @@ import {
   sbUpsertPlace,
   SUPABASE_SCHEMA_SQL,
   testSupabaseConnection,
-} from './supabase-config.js?v=27';
+} from './supabase-config.js?v=28';
 
 const STORAGE_KEYS = {
   favorites: 'phovavi_favorites_v1',
@@ -3110,9 +3110,53 @@ function refreshAllViews() {
   }
 }
 
+function initHeroSlideshow() {
+  const slides = [...document.querySelectorAll('#hero-slideshow .hero-slide')];
+  if (!slides.length) return;
+  const captionEl = document.getElementById('hero-slide-caption');
+  const counterEl = document.getElementById('hero-slide-counter');
+  const badgeBtn = document.getElementById('hero-slide-badge');
+
+  let currentIdx = 0;
+  let timer = null;
+
+  const showSlide = (nextIdx) => {
+    const targetIdx = ((nextIdx % slides.length) + slides.length) % slides.length;
+    slides.forEach((img, idx) => {
+      img.classList.remove('is-active', 'kb-a', 'kb-b');
+      if (idx === targetIdx) {
+        // Force reflow so Ken Burns animation restarts smoothly
+        void img.offsetWidth;
+        img.classList.add('is-active', idx % 2 === 0 ? 'kb-a' : 'kb-b');
+      }
+    });
+    currentIdx = targetIdx;
+    if (captionEl) captionEl.textContent = slides[currentIdx].dataset.caption || '';
+    if (counterEl) counterEl.textContent = `${currentIdx + 1}/${slides.length}`;
+  };
+
+  const startTimer = () => {
+    if (timer) clearInterval(timer);
+    timer = setInterval(() => {
+      if (!document.hidden && state.activeTab === 'explore') {
+        showSlide(currentIdx + 1);
+      }
+    }, 5500);
+  };
+
+  showSlide(0);
+  startTimer();
+
+  badgeBtn?.addEventListener('click', () => {
+    showSlide(currentIdx + 1);
+    startTimer();
+  });
+}
+
 /* ==================== BOOTSTRAP & EVENTS ==================== */
 function init() {
   applyTheme(state.theme);
+  initHeroSlideshow();
 
   // Language switcher (VI / EN)
   document.querySelectorAll('.lang-btn').forEach((btn) => {
@@ -3982,7 +4026,7 @@ function init() {
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
     window.addEventListener('load', () => {
       navigator.serviceWorker
-        .register('./sw.js?v=27', { updateViaCache: 'none' })
+        .register('./sw.js?v=28', { updateViaCache: 'none' })
         .then((reg) => reg.update().catch(() => {}))
         .catch(() => {});
     });

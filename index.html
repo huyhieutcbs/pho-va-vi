@@ -84,17 +84,21 @@
       <!-- Editorial Hero -->
       <div class="hero">
         <div class="hero-media">
-          <div class="hero-collage" aria-hidden="true">
-            <img id="hero-img" src="images/ba-na-golden-bridge.jpg?v=17" alt="Cầu Vàng Bà Nà Hills Đà Nẵng" />
-            <img src="images/hero-hoian.jpg?v=17" alt="Phố cổ Hội An rực rỡ đèn lồng bên sông Hoài" />
-            <img src="images/cau-rong.jpg?v=17" alt="Cầu Rồng Đà Nẵng về đêm" />
-            <img src="images/my-khe-beach.jpg?v=17" alt="Bãi biển Mỹ Khê Đà Nẵng" />
-            <img src="https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6f/Ch%C3%B9a_Linh_%E1%BB%A8ng%2C_S%C6%A1n_Tr%C3%A0%2C_%C4%90%C3%A0_N%E1%BA%B5ng_3.jpeg/960px-Ch%C3%B9a_Linh_%E1%BB%A8ng%2C_S%C6%A1n_Tr%C3%A0%2C_%C4%90%C3%A0_N%E1%BA%B5ng_3.jpeg" alt="Chùa Linh Ứng Bãi Bụt Sơn Trà" />
-            <img src="https://commons.wikimedia.org/wiki/Special:FilePath/Sunlight_Huyen_Khong_Cave.jpg?width=900" alt="Ngũ Hành Sơn và Động Huyền Không" />
-            <img src="https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c9/L%C4%83ng_C%C3%B4%2C_H%E1%BA%A3i_V%C3%A2n_Pass%2C_2020-01_CN-01.jpg/960px-L%C4%83ng_C%C3%B4%2C_H%E1%BA%A3i_V%C3%A2n_Pass%2C_2020-01_CN-01.jpg" alt="Đèo Hải Vân và vịnh Lăng Cô" />
-            <img src="https://live.staticflickr.com/527/20491159131_50456254a9_b.jpg" alt="Đỉnh Bàn Cờ bán đảo Sơn Trà Đà Nẵng" />
+          <div class="hero-slideshow" id="hero-slideshow" aria-hidden="true">
+            <img id="hero-img" class="hero-slide is-active" data-caption="Cầu Vàng – Bà Nà Hills" src="images/ba-na-golden-bridge.jpg?v=17" alt="Cầu Vàng Bà Nà Hills Đà Nẵng" />
+            <img class="hero-slide" data-caption="Phố Cổ Hội An &amp; Sông Hoài" src="images/hero-hoian.jpg?v=17" alt="Phố cổ Hội An rực rỡ đèn lồng bên sông Hoài" />
+            <img class="hero-slide" data-caption="Cầu Rồng – Sông Hàn Đà Nẵng" src="images/cau-rong.jpg?v=17" alt="Cầu Rồng Đà Nẵng về đêm" />
+            <img class="hero-slide" data-caption="Bãi Biển Mỹ Khê Đà Nẵng" src="images/my-khe-beach.jpg?v=17" alt="Bãi biển Mỹ Khê Đà Nẵng" />
+            <img class="hero-slide" data-caption="Chùa Linh Ứng – Bán Đảo Sơn Trà" src="https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6f/Ch%C3%B9a_Linh_%E1%BB%A8ng%2C_S%C6%A1n_Tr%C3%A0%2C_%C4%90%C3%A0_N%E1%BA%B5ng_3.jpeg/960px-Ch%C3%B9a_Linh_%E1%BB%A8ng%2C_S%C6%A1n_Tr%C3%A0%2C_%C4%90%C3%A0_N%E1%BA%B5ng_3.jpeg" alt="Chùa Linh Ứng Bãi Bụt Sơn Trà" />
+            <img class="hero-slide" data-caption="Ngũ Hành Sơn &amp; Động Huyền Không" src="https://commons.wikimedia.org/wiki/Special:FilePath/Sunlight_Huyen_Khong_Cave.jpg?width=900" alt="Ngũ Hành Sơn và Động Huyền Không" />
+            <img class="hero-slide" data-caption="Đèo Hải Vân &amp; Vịnh Lăng Cô" src="https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c9/L%C4%83ng_C%C3%B4%2C_H%E1%BA%A3i_V%C3%A2n_Pass%2C_2020-01_CN-01.jpg/960px-L%C4%83ng_C%C3%B4%2C_H%E1%BA%A3i_V%C3%A2n_Pass%2C_2020-01_CN-01.jpg" alt="Đèo Hải Vân và vịnh Lăng Cô" />
+            <img class="hero-slide" data-caption="Đỉnh Bàn Cờ – Bán Đảo Sơn Trà" src="https://live.staticflickr.com/527/20491159131_50456254a9_b.jpg" alt="Đỉnh Bàn Cờ bán đảo Sơn Trà Đà Nẵng" />
           </div>
           <div class="hero-overlay"></div>
+          <button type="button" class="hero-slide-badge" id="hero-slide-badge" title="Chạm để xem địa danh tiếp theo">
+            📍 <span id="hero-slide-caption">Cầu Vàng – Bà Nà Hills</span>
+            <small id="hero-slide-counter">1/8</small>
+          </button>
         </div>
         <div class="container hero-content">
           <div class="hero-eyebrow">Cẩm nang bản địa · Miền Trung 2026</div>
@@ -847,6 +851,6 @@
   </nav>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-  <script type="module" src="app.js?v=27"></script>
+  <script type="module" src="app.js?v=28"></script>
 </body>
 </html>
