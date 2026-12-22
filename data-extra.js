@@ -340,7 +340,7 @@ export const EXTRA_PLACES = [
     bestTime: 'Hoàng hôn 16:00 – 17:15',
     address: 'Đỉnh Bàn Cờ, Bán đảo Sơn Trà, Q. Sơn Trà, Đà Nẵng',
     coords: [16.1201, 108.2756],
-    image: 'https://live.staticflickr.com/527/20491159131_50456254a9_b.jpg',
+    image: 'images/dinh-ban-co.jpg?v=33',
     tags: ['Săn mây', 'Toàn cảnh 360°', 'Cung đường phượt'],
     mustTry: ['Check-in tượng Đế Thích bên bàn cờ đá', 'Ngắm hoàng hôn trên vịnh Đà Nẵng', 'Ghé Cây Đa Ngàn Năm trên tuyến đường'],
     localTip: 'Quy định Sơn Trà không cho xe tay ga đi lên Đỉnh Bàn Cờ vì đường dốc gắt — hãy đi bằng xe số hoặc ô tô du lịch để đảm bảo an toàn.',
