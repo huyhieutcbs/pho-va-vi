@@ -12,20 +12,48 @@ const RUNTIME_KEY = 'phovavi_supabase_runtime_v1';
 export const PENDING_TAG = '__pending__';
 export const EDIT_TAG_PREFIX = '__edit__:';
 export const REVIEW_PHOTO_MARKER = '\n[[PHOTO:';
+export const REVIEW_MEDIA_MARKER = '\n[[MEDIA:';
 export const STORAGE_BUCKET = 'pho-va-vi-photos';
 export const ADMIN_PIN = '2026';
 
 export function parseReviewContent(rawText) {
   const str = String(rawText || '');
+  const mediaIdx = str.indexOf(REVIEW_MEDIA_MARKER);
+  if (mediaIdx !== -1) {
+    const text = str.slice(0, mediaIdx).trim();
+    const rest = str.slice(mediaIdx + REVIEW_MEDIA_MARKER.length);
+    const endIdx = rest.lastIndexOf(']]');
+    const jsonRaw = endIdx !== -1 ? rest.slice(0, endIdx).trim() : '';
+    let media = [];
+    try {
+      const parsed = JSON.parse(jsonRaw);
+      if (Array.isArray(parsed)) {
+        media = parsed.filter(
+          (m) =>
+            m &&
+            typeof m.url === 'string' &&
+            (m.url.startsWith('https://') || m.url.startsWith('http://') || m.url.startsWith('data:image/'))
+        );
+      }
+    } catch {}
+    const firstImg = media.find((m) => m.type !== 'video')?.url || null;
+    return { text, photo: firstImg, media };
+  }
+
   const idx = str.indexOf(REVIEW_PHOTO_MARKER);
-  if (idx === -1) return { text: str, photo: null };
+  if (idx === -1) return { text: str, photo: null, media: [] };
   const text = str.slice(0, idx).trim();
   const rest = str.slice(idx + REVIEW_PHOTO_MARKER.length);
   const endIdx = rest.indexOf(']]');
   const photo = endIdx !== -1 ? rest.slice(0, endIdx).trim() : null;
   const isValidPhoto =
     photo && (photo.startsWith('https://') || photo.startsWith('http://') || photo.startsWith('data:image/'));
-  return { text, photo: isValidPhoto ? photo : null };
+  const validPhoto = isValidPhoto ? photo : null;
+  return {
+    text,
+    photo: validPhoto,
+    media: validPhoto ? [{ type: 'image', url: validPhoto }] : [],
+  };
 }
 
 function dataUrlToBlob(dataUrl) {
@@ -39,6 +67,36 @@ function dataUrlToBlob(dataUrl) {
   }
   const ext = mime.includes('png') ? 'png' : mime.includes('webp') ? 'webp' : 'jpg';
   return { blob: new Blob([bytes], { type: mime }), mime, ext };
+}
+
+export async function sbUploadMediaBlob(blob, mime = 'application/octet-stream', ext = 'bin', folder = 'reviews', prefix = 'media') {
+  const cfg = getActiveSupabaseConfig();
+  if (!cfg.url || !cfg.anonKey || !blob) return null;
+  const safePrefix = String(prefix || 'media').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32) || 'media';
+  const safeFolder = String(folder || 'reviews').replace(/[^a-zA-Z0-9_-]/g, '') || 'reviews';
+  const safeExt = String(ext || 'bin').replace(/[^a-zA-Z0-9]/g, '').toLowerCase() || 'bin';
+  const path = `${safeFolder}/${safePrefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}.${safeExt}`;
+
+  const headers = {
+    apikey: cfg.anonKey,
+    'Content-Type': mime || 'application/octet-stream',
+    'x-upsert': 'true',
+  };
+  if (cfg.anonKey.startsWith('eyJ')) {
+    headers.Authorization = `Bearer ${cfg.anonKey}`;
+  }
+
+  try {
+    const res = await fetch(`${cfg.url}/storage/v1/object/${STORAGE_BUCKET}/${path}`, {
+      method: 'POST',
+      headers,
+      body: blob,
+    });
+    if (!res.ok) return null;
+    return `${cfg.url}/storage/v1/object/public/${STORAGE_BUCKET}/${path}`;
+  } catch {
+    return null;
+  }
 }
 
 export async function sbUploadImage(dataUrl, folder = 'uploads', prefix = 'img') {
@@ -353,6 +411,7 @@ export async function sbListReviews() {
       rating: r.rating,
       text: parsed.text,
       photo: parsed.photo,
+      media: parsed.media || [],
       helpful: r.helpful || 0,
     });
   });
@@ -362,16 +421,41 @@ export async function sbListReviews() {
 export async function sbCreateReview(review) {
   const cfg = getActiveSupabaseConfig();
   const id = review.id || `sbrev-${Date.now()}`;
-  let finalPhoto = review.photo || null;
-  if (typeof finalPhoto === 'string' && finalPhoto.startsWith('data:image/')) {
+  const rawMedia = Array.isArray(review.media) ? review.media : [];
+  const uploadedMedia = [];
+
+  for (let i = 0; i < rawMedia.length; i++) {
+    const item = rawMedia[i];
+    if (!item) continue;
+    if (item.type === 'video' && item.file) {
+      const ext = (item.file.name || '').split('.').pop()?.toLowerCase() || 'mp4';
+      const url = await sbUploadMediaBlob(item.file, item.file.type || 'video/mp4', ext, 'reviews', `${id}-v${i}`);
+      if (url) {
+        uploadedMedia.push({ type: 'video', url, tag: item.tag || 'video' });
+      }
+    } else if (typeof item.url === 'string' && item.url.startsWith('data:image/')) {
+      const url = await sbUploadImage(item.url, 'reviews', `${id}-p${i}`);
+      uploadedMedia.push({ type: 'image', url: url || item.url, tag: item.tag || 'food' });
+    } else if (typeof item.url === 'string' && /^https?:\/\//.test(item.url)) {
+      uploadedMedia.push({ type: item.type === 'video' ? 'video' : 'image', url: item.url, tag: item.tag || 'food' });
+    }
+  }
+
+  let finalPhoto = uploadedMedia.find((m) => m.type !== 'video')?.url || review.photo || null;
+  if (!uploadedMedia.length && typeof finalPhoto === 'string' && finalPhoto.startsWith('data:image/')) {
     const uploadedUrl = await sbUploadImage(finalPhoto, 'reviews', id);
     if (uploadedUrl) {
       finalPhoto = uploadedUrl;
     }
   }
-  const encodedText = finalPhoto
-    ? `${review.text}${REVIEW_PHOTO_MARKER}${finalPhoto}]]`
-    : review.text;
+
+  let encodedText = review.text;
+  if (uploadedMedia.length) {
+    encodedText = `${review.text}${REVIEW_MEDIA_MARKER}${JSON.stringify(uploadedMedia)}]]`;
+  } else if (finalPhoto) {
+    encodedText = `${review.text}${REVIEW_PHOTO_MARKER}${finalPhoto}]]`;
+  }
+
   const body = {
     id,
     place_id: review.placeId,
@@ -387,7 +471,7 @@ export async function sbCreateReview(review) {
     body: JSON.stringify(body),
   });
   if (!res.ok) throw new Error('Supabase insert review failed');
-  return { ...review, id, photo: finalPhoto };
+  return { ...review, id, photo: finalPhoto, media: uploadedMedia };
 }
 
 export async function sbDeleteReview(reviewId) {

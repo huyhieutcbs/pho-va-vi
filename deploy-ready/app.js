@@ -1,4 +1,4 @@
-import { AREAS, CATEGORIES, DEFAULT_JOURNAL, DEFAULT_TRIP, PLACES, TIME_SLOTS, TRIP_TEMPLATES } from './data.js?v=33';
+import { AREAS, CATEGORIES, DEFAULT_JOURNAL, DEFAULT_TRIP, PLACES, TIME_SLOTS, TRIP_TEMPLATES } from './data.js?v=34';
 import {
   AREA_LABELS_EN,
   CATEGORY_LABELS_EN,
@@ -6,7 +6,7 @@ import {
   TEMPLATE_EN,
   TIME_SLOT_LABELS_EN,
   UI_STRINGS,
-} from './i18n.js?v=31';
+} from './i18n.js?v=34';
 import {
   ADMIN_PIN,
   clearRuntimeSupabaseConfig,
@@ -25,7 +25,7 @@ import {
   sbUpsertPlace,
   SUPABASE_SCHEMA_SQL,
   testSupabaseConnection,
-} from './supabase-config.js?v=31';
+} from './supabase-config.js?v=34';
 
 const STORAGE_KEYS = {
   favorites: 'phovavi_favorites_v1',
@@ -1129,6 +1129,103 @@ function toggleFavorite(placeId) {
   if (state.activeTab === 'journal') renderPersonalSection();
 }
 
+/* ==================== MEDIA LIGHTBOX & PLACE GALLERY HELPERS (V34) ==================== */
+let lightboxItems = [];
+let lightboxIdx = 0;
+
+function renderLightboxSlide() {
+  const stage = document.getElementById('lightbox-stage');
+  const caption = document.getElementById('lightbox-caption');
+  const prevBtn = document.getElementById('lightbox-prev');
+  const nextBtn = document.getElementById('lightbox-next');
+  const item = lightboxItems[lightboxIdx];
+  if (!stage || !item) return;
+
+  if (item.type === 'video') {
+    stage.innerHTML = `<video src="${item.url}" controls autoplay playsinline></video>`;
+  } else {
+    stage.innerHTML = `<img src="${item.url}" alt="${escapeHTML(item.label || 'Ảnh trải nghiệm')}" />`;
+  }
+  if (caption) {
+    const tagLabel = item.tag === 'menu' ? '📋 Thực đơn · ' : item.type === 'video' ? '🎬 Video · ' : '';
+    caption.textContent = `${tagLabel}${item.label || ''} (${lightboxIdx + 1}/${lightboxItems.length})`;
+  }
+  prevBtn?.classList.toggle('hidden', lightboxItems.length <= 1);
+  nextBtn?.classList.toggle('hidden', lightboxItems.length <= 1);
+}
+
+function openMediaLightbox(items, startIndex = 0) {
+  if (!items?.length) return;
+  lightboxItems = items;
+  lightboxIdx = Math.max(0, Math.min(startIndex, items.length - 1));
+  document.getElementById('media-lightbox')?.classList.remove('hidden');
+  renderLightboxSlide();
+}
+
+function closeMediaLightbox() {
+  const lb = document.getElementById('media-lightbox');
+  const stage = document.getElementById('lightbox-stage');
+  if (stage) stage.innerHTML = '';
+  lb?.classList.add('hidden');
+}
+
+function getReviewMediaList(rev) {
+  if (Array.isArray(rev.media) && rev.media.length) return rev.media;
+  if (rev.photo) return [{ type: 'image', url: rev.photo, tag: 'food' }];
+  return [];
+}
+
+function collectPlaceMedia(place, reviews) {
+  const items = [];
+  if (place.image) {
+    items.push({
+      type: 'image',
+      url: place.image,
+      tag: 'cover',
+      label: `Ảnh đại diện · ${place.name}`,
+      sub: 'Ảnh tuyển chọn',
+    });
+  }
+  reviews.forEach((r) => {
+    getReviewMediaList(r).forEach((m) => {
+      items.push({
+        type: m.type === 'video' ? 'video' : 'image',
+        url: m.url,
+        tag: m.tag || (m.type === 'video' ? 'video' : 'food'),
+        label: r.author || 'Khách trải nghiệm',
+        sub: r.date || 'Mới nhất',
+      });
+    });
+  });
+  return items;
+}
+
+function computeRatingBreakdown(stats, reviews) {
+  const counts = { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 };
+  if (reviews.length >= 5) {
+    reviews.forEach((r) => {
+      const s = Math.max(1, Math.min(5, Math.round(Number(r.rating) || 5)));
+      counts[s] += 1;
+    });
+    const total = reviews.length;
+    return [5, 4, 3, 2, 1].map((star) => ({ star, pct: Math.round((counts[star] / total) * 100) }));
+  }
+  // Smooth realistic distribution anchored to the place's real rating
+  const avg = Number(stats.rating) || 4.7;
+  const p5 = Math.min(88, Math.max(45, Math.round((avg - 3.6) * 65)));
+  const p4 = Math.min(35, Math.max(8, Math.round((100 - p5) * 0.62)));
+  const p3 = Math.max(2, Math.round((100 - p5 - p4) * 0.55));
+  const p2 = Math.max(1, Math.round((100 - p5 - p4 - p3) * 0.55));
+  const p1 = Math.max(0, 100 - p5 - p4 - p3 - p2);
+  return [
+    { star: 5, pct: p5 },
+    { star: 4, pct: p4 },
+    { star: 3, pct: p3 },
+    { star: 2, pct: p2 },
+    { star: 1, pct: p1 },
+  ];
+}
+
 /* ==================== PLACE DETAIL & REVIEW MODAL ==================== */
 function openPlaceModal(placeId) {
   const rawPlace = getPlaceById(placeId);
@@ -1239,14 +1336,66 @@ function openPlaceModal(placeId) {
           : ''
       }
 
+      ${(() => {
+        const allMedia = collectPlaceMedia(place, reviews);
+        const videoCount = allMedia.filter((m) => m.type === 'video').length;
+        const menuCount = allMedia.filter((m) => m.tag === 'menu').length;
+        return `
+        <div class="place-media-section">
+          <div class="place-media-head">
+            <h3>Ảnh và video (${allMedia.length})</h3>
+            <div class="media-filter-pills" id="place-media-filters">
+              <button type="button" class="media-filter-pill active" data-media-filter="all">Tất cả (${allMedia.length})</button>
+              <button type="button" class="media-filter-pill" data-media-filter="recent">Mới nhất</button>
+              <button type="button" class="media-filter-pill" data-media-filter="video">🎬 Video (${videoCount})</button>
+              <button type="button" class="media-filter-pill" data-media-filter="menu">📋 Thực đơn (${menuCount})</button>
+            </div>
+          </div>
+          <div class="media-strip" id="place-media-strip"></div>
+          <div class="add-media-cta-wrap">
+            <button type="button" class="add-media-cta" id="jump-add-media-btn">
+              <span>＋</span> Thêm ảnh và video
+            </button>
+          </div>
+        </div>
+        `;
+      })()}
+
       <div class="reviews-section">
-        <h3>${t('reviewsTitle', reviews.length)}</h3>
+        <h3>Tóm tắt bài đánh giá</h3>
+        ${(() => {
+          const bars = computeRatingBreakdown(stats, reviews);
+          const fullStars = Math.round(Number(stats.rating) || 5);
+          return `
+          <div class="rating-summary-card">
+            <div class="rating-bars">
+              ${bars
+                .map(
+                  (b) => `
+                <div class="rating-bar-row">
+                  <span>${b.star}</span>
+                  <div class="rating-bar-track"><div class="rating-bar-fill" style="width:${b.pct}%"></div></div>
+                </div>
+              `
+                )
+                .join('')}
+            </div>
+            <div class="rating-big-score">
+              <strong>${String(stats.rating).replace('.', ',')}</strong>
+              <div class="rating-big-stars">${'★'.repeat(fullStars)}${'☆'.repeat(5 - fullStars)}</div>
+              <div class="rating-big-count">${stats.count.toLocaleString('vi-VN')} đánh giá</div>
+            </div>
+          </div>
+          `;
+        })()}
+
         <div id="modal-reviews-list">
           ${
             reviews.length
               ? reviews
-                  .map(
-                    (r) => `
+                  .map((r, rIdx) => {
+                    const mediaList = getReviewMediaList(r);
+                    return `
                   <div class="review-card" data-review-id="${escapeHTML(r.id || '')}">
                     <div class="review-head">
                       <strong>${escapeHTML(r.author)} <span style="font-weight:400; color:var(--ink-soft);">· ${escapeHTML(r.date)}</span></strong>
@@ -1260,10 +1409,28 @@ function openPlaceModal(placeId) {
                       </div>
                     </div>
                     <p style="margin:0; font-size:0.88rem;">${escapeHTML(r.text)}</p>
-                    ${r.photo ? `<img class="review-photo" src="${r.photo}" alt="Ảnh đánh giá từ ${escapeHTML(r.author)}" loading="lazy" />` : ''}
+                    ${
+                      mediaList.length
+                        ? `<div class="review-media-grid">
+                            ${mediaList
+                              .map(
+                                (m, mIdx) => `
+                              <button type="button" class="review-media-thumb" data-rev-idx="${rIdx}" data-media-idx="${mIdx}" aria-label="Phóng to ảnh/video đánh giá">
+                                ${
+                                  m.type === 'video'
+                                    ? `<video src="${m.url}" muted playsinline preload="metadata"></video><span class="media-video-badge">▶</span>`
+                                    : `<img src="${m.url}" alt="Ảnh đánh giá từ ${escapeHTML(r.author)}" loading="lazy" />`
+                                }
+                              </button>
+                            `
+                              )
+                              .join('')}
+                          </div>`
+                        : ''
+                    }
                   </div>
-                `
-                  )
+                `;
+                  })
                   .join('')
               : `<p style="font-size:0.86rem; color:var(--ink-muted);">${t('noReviewsYet')}</p>`
           }
@@ -1282,19 +1449,24 @@ function openPlaceModal(placeId) {
               <input type="text" id="rev-author" required placeholder="Vd: Minh Anh" />
             </div>
             <div class="form-group">
-              <label for="rev-text">${t('revTextLabel')}</label>
-              <input type="text" id="rev-text" required placeholder="..." />
+              <label for="rev-media-tag">Phân loại ảnh / video</label>
+              <select id="rev-media-tag" class="select-input full-width">
+                <option value="food">🍜 Món ăn / Không gian</option>
+                <option value="menu">📋 Thực đơn (Menu)</option>
+              </select>
             </div>
           </div>
           <div class="form-group">
-            <label for="rev-photo">Đính kèm ảnh món ăn / trải nghiệm (tùy chọn — tự động nén nhẹ)</label>
-            <input type="file" id="rev-photo" accept="image/*" class="file-input" />
-            <div class="photo-preview-box hidden" id="rev-photo-preview-box">
-              <img id="rev-photo-preview-img" alt="Xem trước ảnh đánh giá" />
-              <span id="rev-photo-preview-info"></span>
-            </div>
+            <label for="rev-text">${t('revTextLabel')}</label>
+            <input type="text" id="rev-text" required placeholder="Chia sẻ hương vị, không gian, giá cả hoặc mẹo nhỏ cho mọi người..." />
           </div>
-          <button type="submit" class="btn btn-primary btn-sm">${t('revSubmitBtn')}</button>
+          <div class="form-group">
+            <label for="rev-media">Đính kèm nhiều ảnh &amp; video ngắn (tối đa 4 ảnh + 1 video ≤ 15MB)</label>
+            <input type="file" id="rev-media" accept="image/*,video/mp4,video/quicktime,video/webm" multiple class="file-input" />
+            <div id="rev-media-status" class="form-hint hidden" style="margin-top:6px;"></div>
+            <div class="rev-media-preview-strip hidden" id="rev-media-preview-strip"></div>
+          </div>
+          <button type="submit" class="btn btn-primary btn-sm" id="rev-submit-btn">${t('revSubmitBtn')}</button>
         </form>
       </div>
     </div>
@@ -1347,6 +1519,65 @@ function openPlaceModal(placeId) {
     showToast(`Đã xóa địa điểm "${place.name}"`);
   });
 
+  // Render Google Maps-style Media Gallery Strip
+  const allPlaceMedia = collectPlaceMedia(place, reviews);
+  let activeMediaFilter = 'all';
+  const mediaStripEl = document.getElementById('place-media-strip');
+
+  const renderPlaceMediaStrip = () => {
+    if (!mediaStripEl) return;
+    let list = allPlaceMedia;
+    if (activeMediaFilter === 'video') list = allPlaceMedia.filter((m) => m.type === 'video');
+    else if (activeMediaFilter === 'menu') list = allPlaceMedia.filter((m) => m.tag === 'menu');
+    else if (activeMediaFilter === 'recent') list = allPlaceMedia.slice(1).length ? allPlaceMedia.slice(1) : allPlaceMedia;
+
+    if (!list.length) {
+      mediaStripEl.innerHTML = `<div class="form-hint" style="padding:14px 4px;">Chưa có ${activeMediaFilter === 'video' ? 'video' : 'ảnh thực đơn'} nào — bấm <strong>+ Thêm ảnh và video</strong> bên dưới để trở thành người đóng góp đầu tiên nhé!</div>`;
+      return;
+    }
+
+    mediaStripEl.innerHTML = list
+      .map(
+        (m, idx) => `
+      <button type="button" class="media-tile" data-strip-idx="${idx}">
+        ${
+          m.type === 'video'
+            ? `<video src="${m.url}" muted playsinline preload="metadata"></video><span class="media-video-badge">▶</span>`
+            : `<img src="${m.url}" alt="${escapeHTML(m.label)}" loading="lazy" onerror="this.onerror=null;this.src='${fallbackImg}';" />`
+        }
+        <div class="media-tile-overlay">
+          <span class="media-tile-title">${m.tag === 'menu' ? '📋 Thực đơn' : m.type === 'video' ? '🎬 Video' : escapeHTML(m.label)}</span>
+          <span class="media-tile-sub">${escapeHTML(m.sub || '')}</span>
+        </div>
+      </button>
+    `
+      )
+      .join('');
+
+    mediaStripEl.querySelectorAll('.media-tile').forEach((tile) => {
+      tile.addEventListener('click', () => {
+        openMediaLightbox(list, Number(tile.dataset.stripIdx) || 0);
+      });
+    });
+  };
+  renderPlaceMediaStrip();
+
+  document.getElementById('place-media-filters')?.querySelectorAll('.media-filter-pill').forEach((pill) => {
+    pill.addEventListener('click', () => {
+      activeMediaFilter = pill.dataset.mediaFilter || 'all';
+      document.getElementById('place-media-filters')?.querySelectorAll('.media-filter-pill').forEach((p) => {
+        p.classList.toggle('active', p === pill);
+      });
+      renderPlaceMediaStrip();
+    });
+  });
+
+  document.getElementById('jump-add-media-btn')?.addEventListener('click', () => {
+    const form = document.getElementById('modal-review-form');
+    form?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setTimeout(() => document.getElementById('rev-media')?.click(), 320);
+  });
+
   let selectedStars = 5;
   const starBtns = body.querySelectorAll('.star-btn');
   starBtns.forEach((btn) => {
@@ -1356,38 +1587,101 @@ function openPlaceModal(placeId) {
     });
   });
 
-  let pendingReviewPhoto = null;
-  const revPhotoInput = document.getElementById('rev-photo');
-  const revPreviewBox = document.getElementById('rev-photo-preview-box');
-  const revPreviewImg = document.getElementById('rev-photo-preview-img');
-  const revPreviewInfo = document.getElementById('rev-photo-preview-info');
+  let pendingReviewMedia = [];
+  const revMediaInput = document.getElementById('rev-media');
+  const revMediaStatus = document.getElementById('rev-media-status');
+  const revPreviewStrip = document.getElementById('rev-media-preview-strip');
 
-  revPhotoInput?.addEventListener('change', async () => {
-    const file = revPhotoInput.files?.[0];
-    if (!file) {
-      pendingReviewPhoto = null;
-      revPreviewBox?.classList.add('hidden');
+  const renderPendingMediaPreviews = () => {
+    if (!revPreviewStrip) return;
+    if (!pendingReviewMedia.length) {
+      revPreviewStrip.classList.add('hidden');
+      revPreviewStrip.innerHTML = '';
       return;
     }
-    if (revPreviewBox && revPreviewInfo) {
-      revPreviewBox.classList.remove('hidden');
-      revPreviewInfo.textContent = 'Đang tự động nén ảnh...';
+    revPreviewStrip.classList.remove('hidden');
+    revPreviewStrip.innerHTML = pendingReviewMedia
+      .map(
+        (m, idx) => `
+      <div class="rev-preview-chip">
+        ${
+          m.type === 'video'
+            ? `<video src="${m.previewUrl}" muted playsinline></video><span class="media-video-badge" style="width:22px;height:22px;font-size:0.65rem;">▶</span>`
+            : `<img src="${m.url}" alt="Xem trước ảnh" />`
+        }
+        <button type="button" class="rev-preview-remove" data-remove-media="${idx}" aria-label="Xóa">&times;</button>
+      </div>
+    `
+      )
+      .join('');
+    revPreviewStrip.querySelectorAll('[data-remove-media]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        pendingReviewMedia.splice(Number(btn.dataset.removeMedia), 1);
+        renderPendingMediaPreviews();
+      });
+    });
+  };
+
+  revMediaInput?.addEventListener('change', async () => {
+    const files = Array.from(revMediaInput.files || []);
+    if (!files.length) return;
+    const tagVal = document.getElementById('rev-media-tag')?.value || 'food';
+    if (revMediaStatus) {
+      revMediaStatus.classList.remove('hidden');
+      revMediaStatus.textContent = 'Đang xử lý ảnh / video...';
     }
-    const res = await compressImageFile(file, { maxWidth: 800, maxHeight: 800, quality: 0.72 });
-    if (res?.dataUrl) {
-      pendingReviewPhoto = res.dataUrl;
-      if (revPreviewImg) revPreviewImg.src = res.dataUrl;
-      if (revPreviewInfo) {
-        const dims = res.width && res.height ? ` (${res.width}×${res.height})` : '';
-        revPreviewInfo.textContent = `Đã nén nhẹ: ${res.originalKB} KB → ${res.compressedKB} KB${dims}`;
+
+    for (const file of files) {
+      const isVid = file.type.startsWith('video/');
+      if (isVid) {
+        if (pendingReviewMedia.filter((m) => m.type === 'video').length >= 1) {
+          showToast('Mỗi lượt đánh giá hỗ trợ tối đa 1 video ngắn.');
+          continue;
+        }
+        if (file.size > 15 * 1024 * 1024) {
+          showToast('Video vượt quá 15MB — hãy chọn video ngắn gọn hơn nhé!');
+          continue;
+        }
+        pendingReviewMedia.push({
+          type: 'video',
+          file,
+          previewUrl: URL.createObjectURL(file),
+          tag: 'video',
+        });
+      } else if (file.type.startsWith('image/')) {
+        if (pendingReviewMedia.filter((m) => m.type === 'image').length >= 4) {
+          showToast('Mỗi lượt đánh giá hỗ trợ tối đa 4 ảnh.');
+          continue;
+        }
+        const res = await compressImageFile(file, { maxWidth: 960, maxHeight: 960, quality: 0.74 });
+        if (res?.dataUrl) {
+          pendingReviewMedia.push({ type: 'image', url: res.dataUrl, tag: tagVal });
+        }
       }
-    } else {
-      pendingReviewPhoto = null;
-      revPreviewBox?.classList.add('hidden');
     }
+    if (revMediaStatus) {
+      const imgC = pendingReviewMedia.filter((m) => m.type === 'image').length;
+      const vidC = pendingReviewMedia.filter((m) => m.type === 'video').length;
+      revMediaStatus.textContent = `Đã chọn ${imgC} ảnh${vidC ? ` + ${vidC} video` : ''} — sẵn sàng đăng!`;
+    }
+    revMediaInput.value = '';
+    renderPendingMediaPreviews();
   });
 
   document.getElementById('modal-reviews-list')?.addEventListener('click', async (ev) => {
+    const thumbBtn = ev.target.closest('.review-media-thumb');
+    if (thumbBtn) {
+      const revObj = reviews[Number(thumbBtn.dataset.revIdx)];
+      if (revObj) {
+        const list = getReviewMediaList(revObj).map((m) => ({
+          ...m,
+          label: `${revObj.author} · ${revObj.date}`,
+        }));
+        openMediaLightbox(list, Number(thumbBtn.dataset.mediaIdx) || 0);
+      }
+      return;
+    }
+
     const delBtn = ev.target.closest('[data-delete-review]');
     if (!delBtn || !state.isAdmin) return;
     const revId = delBtn.dataset.deleteReview;
@@ -1413,11 +1707,17 @@ function openPlaceModal(placeId) {
     const text = document.getElementById('rev-text').value.trim();
     if (!author || !text) return;
 
-    let photoData = pendingReviewPhoto;
-    if (!photoData && revPhotoInput?.files?.[0]) {
-      const res = await compressImageFile(revPhotoInput.files[0], { maxWidth: 800, maxHeight: 800, quality: 0.72 });
-      photoData = res?.dataUrl || null;
+    const submitBtn = document.getElementById('rev-submit-btn');
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = pendingReviewMedia.length ? 'Đang tải ảnh/video lên...' : 'Đang gửi...';
     }
+
+    const tagVal = document.getElementById('rev-media-tag')?.value || 'food';
+    const mediaPayload = pendingReviewMedia.map((m) => ({
+      ...m,
+      tag: m.type === 'video' ? 'video' : tagVal,
+    }));
 
     const today = new Date();
     const dateStr = `${String(today.getDate()).padStart(2, '0')}/${String(today.getMonth() + 1).padStart(2, '0')}/${today.getFullYear()}`;
@@ -1427,7 +1727,8 @@ function openPlaceModal(placeId) {
       date: dateStr,
       rating: selectedStars,
       text,
-      photo: photoData || null,
+      photo: mediaPayload.find((m) => m.type === 'image')?.url || null,
+      media: mediaPayload,
       helpful: 0,
     };
 
@@ -1435,7 +1736,11 @@ function openPlaceModal(placeId) {
     try {
       savedRev = await persistNewReview(place.id, draftRev);
     } catch {
-      // Fallback to local
+      // Fallback to local (drop unuploaded File blobs before localStorage)
+      savedRev = {
+        ...draftRev,
+        media: mediaPayload.filter((m) => m.type === 'image' && m.url),
+      };
     }
 
     if (!state.userReviews[place.id]) state.userReviews[place.id] = [];
@@ -1445,7 +1750,7 @@ function openPlaceModal(placeId) {
     renderPlacesGrid();
     showToast(
       state.backendMode !== 'local'
-        ? 'Đã đăng đánh giá lên kho dữ liệu cộng đồng!'
+        ? 'Đã đăng đánh giá & ảnh/video lên kho cộng đồng!'
         : 'Cảm ơn bạn đã gửi đánh giá!'
     );
     openPlaceModal(place.id);
@@ -4217,6 +4522,21 @@ function init() {
   document.getElementById('planner-show-map-btn').addEventListener('click', () => {
     state.mapRouteDay = state.activeDayIndex;
     switchTab('map');
+  });
+
+  document.getElementById('lightbox-close')?.addEventListener('click', closeMediaLightbox);
+  document.getElementById('media-lightbox')?.addEventListener('click', (e) => {
+    if (e.target.id === 'media-lightbox') closeMediaLightbox();
+  });
+  document.getElementById('lightbox-prev')?.addEventListener('click', () => {
+    if (!lightboxItems.length) return;
+    lightboxIdx = (lightboxIdx - 1 + lightboxItems.length) % lightboxItems.length;
+    renderLightboxSlide();
+  });
+  document.getElementById('lightbox-next')?.addEventListener('click', () => {
+    if (!lightboxItems.length) return;
+    lightboxIdx = (lightboxIdx + 1) % lightboxItems.length;
+    renderLightboxSlide();
   });
 
   document.getElementById('weather-pill-btn')?.addEventListener('click', openWeatherModal);
