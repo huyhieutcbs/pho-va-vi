@@ -1,4 +1,4 @@
-import { AREAS, CATEGORIES, DEFAULT_JOURNAL, DEFAULT_TRIP, PLACES, TIME_SLOTS, TRIP_TEMPLATES } from './data.js?v=37';
+import { AREAS, CATEGORIES, DEFAULT_JOURNAL, DEFAULT_TRIP, PLACES, TIME_SLOTS, TRIP_TEMPLATES } from './data.js?v=38';
 import {
   AREA_LABELS_EN,
   CATEGORY_LABELS_EN,
@@ -6,7 +6,7 @@ import {
   TEMPLATE_EN,
   TIME_SLOT_LABELS_EN,
   UI_STRINGS,
-} from './i18n.js?v=37';
+} from './i18n.js?v=38';
 import {
   ADMIN_PIN,
   clearRuntimeSupabaseConfig,
@@ -26,7 +26,7 @@ import {
   sbUpsertPlace,
   SUPABASE_SCHEMA_SQL,
   testSupabaseConnection,
-} from './supabase-config.js?v=37';
+} from './supabase-config.js?v=38';
 
 const STORAGE_KEYS = {
   favorites: 'phovavi_favorites_v1',
@@ -492,8 +492,14 @@ function applyLanguageUI() {
 
   setText('#smart-title', t('smartTitle'));
   setText('#smart-subtitle', t('smartSubtitle'));
-  setText('#smart-days-label', t('smartDaysLabel'));
-  setText('#smart-budget-label', t('smartBudgetLabel'));
+  setText('#smart-days-label', state.lang === 'en' ? 'Duration (1–14 days)' : 'Thời lượng (tự nhập 1–14 ngày)');
+  const budgetLabelEl = document.getElementById('smart-budget-label');
+  if (budgetLabelEl) {
+    const rawB = document.getElementById('smart-budget')?.value?.trim();
+    const bVal = rawB === '' ? 0 : Math.max(0, Number(rawB) || 0);
+    const previewTxt = bVal > 0 ? formatVND(bVal) : (state.lang === 'en' ? 'Unlimited' : 'Không giới hạn');
+    budgetLabelEl.innerHTML = `${escapeHTML(t('smartBudgetLabel'))} (<span id="smart-budget-preview">${escapeHTML(previewTxt)}</span>)`;
+  }
   setText('#smart-area-label', t('smartAreaLabel'));
   setText('#smart-pace-label', t('smartPaceLabel'));
   setText('#smart-vibe-label', t('smartVibeLabel'));
@@ -503,28 +509,16 @@ function applyLanguageUI() {
   setText('#vibe-heritage-label', t('vibeHeritage'));
   setText('#vibe-nature-label', t('vibeNature'));
 
-  const smartBudget = document.getElementById('smart-budget');
-  if (smartBudget && smartBudget.options.length >= 3) {
-    smartBudget.options[0].textContent = t('budgetLow');
-    smartBudget.options[1].textContent = t('budgetMid');
-    smartBudget.options[2].textContent = t('budgetHigh');
-  }
   const smartPace = document.getElementById('smart-pace');
-  if (smartPace && smartPace.options.length >= 2) {
+  if (smartPace?.options?.length >= 2) {
     smartPace.options[0].textContent = t('paceRelax');
     smartPace.options[1].textContent = t('paceActive');
   }
   const smartArea = document.getElementById('smart-area');
-  if (smartArea && smartArea.options.length >= 3) {
+  if (smartArea?.options?.length >= 3) {
     smartArea.options[0].textContent = state.lang === 'en' ? 'Da Nang & Hoi An' : 'Đà Nẵng & Hội An';
     smartArea.options[1].textContent = state.lang === 'en' ? 'Da Nang only' : 'Chỉ Đà Nẵng';
     smartArea.options[2].textContent = state.lang === 'en' ? 'Hoi An only' : 'Chỉ Hội An';
-  }
-  const smartDays = document.getElementById('smart-days');
-  if (smartDays) {
-    [...smartDays.options].forEach((opt) => {
-      opt.textContent = `${opt.value} ${t('daysUnit')}`;
-    });
   }
 
   setText('.template-strip-head strong', t('tplHead'));
@@ -4286,7 +4280,6 @@ function init() {
   // Smart Trip Generator form
   const smartDaysInput = document.getElementById('smart-days');
   const smartBudgetInput = document.getElementById('smart-budget');
-  const smartBudgetPreview = document.getElementById('smart-budget-preview');
 
   const syncSmartChips = () => {
     const dVal = Number(smartDaysInput?.value || 2);
@@ -4295,8 +4288,9 @@ function init() {
     });
     const rawB = smartBudgetInput?.value?.trim();
     const bVal = rawB === '' ? 0 : Math.max(0, Number(rawB) || 0);
-    if (smartBudgetPreview) {
-      smartBudgetPreview.textContent = bVal > 0 ? formatVND(bVal) : 'Không giới hạn';
+    const livePreview = document.getElementById('smart-budget-preview');
+    if (livePreview) {
+      livePreview.textContent = bVal > 0 ? formatVND(bVal) : (state.lang === 'en' ? 'Unlimited' : 'Không giới hạn');
     }
     document.querySelectorAll('#smart-budget-chips .smart-chip').forEach((c) => {
       c.classList.toggle('active', Number(c.dataset.budget) === bVal);
