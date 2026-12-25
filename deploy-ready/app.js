@@ -1,4 +1,4 @@
-import { AREAS, CATEGORIES, DEFAULT_JOURNAL, DEFAULT_TRIP, PLACES, TIME_SLOTS, TRIP_TEMPLATES } from './data.js?v=34';
+import { AREAS, CATEGORIES, DEFAULT_JOURNAL, DEFAULT_TRIP, PLACES, TIME_SLOTS, TRIP_TEMPLATES } from './data.js?v=35';
 import {
   AREA_LABELS_EN,
   CATEGORY_LABELS_EN,
@@ -6,11 +6,12 @@ import {
   TEMPLATE_EN,
   TIME_SLOT_LABELS_EN,
   UI_STRINGS,
-} from './i18n.js?v=34';
+} from './i18n.js?v=35';
 import {
   ADMIN_PIN,
   clearRuntimeSupabaseConfig,
   EDIT_TAG_PREFIX,
+  EVENT_TAG,
   getActiveSupabaseConfig,
   isSupabaseConfigured,
   PENDING_TAG,
@@ -25,7 +26,7 @@ import {
   sbUpsertPlace,
   SUPABASE_SCHEMA_SQL,
   testSupabaseConnection,
-} from './supabase-config.js?v=34';
+} from './supabase-config.js?v=35';
 
 const STORAGE_KEYS = {
   favorites: 'phovavi_favorites_v1',
@@ -292,8 +293,36 @@ function compressImageFile(file, { maxWidth = 960, maxHeight = 960, quality = 0.
   });
 }
 
+function isEventRecord(place) {
+  return Boolean(Array.isArray(place?.tags) && place.tags.includes(EVENT_TAG));
+}
+
+function getActiveCloudEvents() {
+  const todayISO = new Date().toISOString().slice(0, 10);
+  return state.userPlaces
+    .filter((p) => isEventRecord(p))
+    .map((p) => {
+      const tags = Array.isArray(p.tags) ? p.tags : [];
+      const badgeTag = tags.find((t) => String(t).startsWith('badge:'));
+      const endTag = tags.find((t) => String(t).startsWith('end:'));
+      const endDate = endTag ? String(endTag).slice(4) : '2099-12-31';
+      return {
+        id: p.id,
+        badge: badgeTag ? String(badgeTag).slice(6) : '🎆 SỰ KIỆN NỔI BẬT',
+        title: p.name,
+        when: p.openHours || '',
+        location: p.address || p.areaLabel || 'Đà Nẵng – Hội An',
+        desc: p.description || p.subtitle || '',
+        endDate,
+        isCloud: true,
+        highlight: true,
+      };
+    })
+    .filter((ev) => !ev.endDate || ev.endDate >= todayISO);
+}
+
 function isPlacePending(place) {
-  return Boolean(place?.isPending || (Array.isArray(place?.tags) && place.tags.includes(PENDING_TAG)));
+  return Boolean(!isEventRecord(place) && (place?.isPending || (Array.isArray(place?.tags) && place.tags.includes(PENDING_TAG))));
 }
 
 function getPendingPlaces() {
@@ -301,14 +330,14 @@ function getPendingPlaces() {
 }
 
 function getVisibleTags(tags) {
-  return (tags || []).filter((tag) => tag !== PENDING_TAG && !String(tag).startsWith(EDIT_TAG_PREFIX));
+  return (tags || []).filter((tag) => tag !== PENDING_TAG && tag !== EVENT_TAG && !String(tag).startsWith(EDIT_TAG_PREFIX));
 }
 
 function getAllPlaces() {
   const curatedIds = new Set(PLACES.map((p) => p.id));
   const curatedOverrides = new Map();
   for (const p of state.userPlaces) {
-    if (!isPlacePending(p) && curatedIds.has(p.id)) {
+    if (!isPlacePending(p) && !isEventRecord(p) && curatedIds.has(p.id)) {
       curatedOverrides.set(p.id, p);
     }
   }
@@ -330,13 +359,13 @@ function getAllPlaces() {
   });
 
   const personalContributed = state.userPlaces.filter(
-    (p) => !p.isBulkCatalog && !isPlacePending(p) && !curatedIds.has(p.id)
+    (p) => !p.isBulkCatalog && !isPlacePending(p) && !isEventRecord(p) && !curatedIds.has(p.id)
   );
   const googleTop = state.userPlaces
-    .filter((p) => p.isGoogleTop && !isPlacePending(p) && !curatedIds.has(p.id))
+    .filter((p) => p.isGoogleTop && !isPlacePending(p) && !isEventRecord(p) && !curatedIds.has(p.id))
     .sort((a, b) => (b.rating || 0) - (a.rating || 0) || (b.reviewCount || 0) - (a.reviewCount || 0));
   const osmCatalog = state.userPlaces.filter(
-    (p) => p.isBulkCatalog && !p.isGoogleTop && !isPlacePending(p) && !curatedIds.has(p.id)
+    (p) => p.isBulkCatalog && !p.isGoogleTop && !isPlacePending(p) && !isEventRecord(p) && !curatedIds.has(p.id)
   );
 
   // Order: Fresh user contributions -> 42 curated flagship spots -> Google Maps 4.5+ top-rated -> OSM catalog
@@ -2833,6 +2862,7 @@ function renderAdminPanel() {
   if (!state.isAdmin) return;
 
   const pending = getPendingPlaces();
+  renderAdminEventsList();
   const analyticsBox = document.getElementById('admin-analytics-box');
   if (analyticsBox) {
     const allPublic = getAllPlaces();
@@ -3439,6 +3469,7 @@ function renderPersonalSection() {
 function refreshAllViews() {
   updateGlobalBadges();
   updateAdminPendingBadge();
+  renderEventNoticeBar();
   renderExploreFilters();
   renderPlacesGrid();
   renderPlanner();
@@ -3455,41 +3486,225 @@ function trackAppEvent(key) {
   saveJSON('phovavi_usage_v1', usage);
 }
 
+function getLunarDay(date) {
+  try {
+    const parts = new Intl.DateTimeFormat('en-US-u-ca-chinese', { day: 'numeric', month: 'numeric' }).formatToParts(date);
+    const d = Number(parts.find((p) => p.type === 'day')?.value || 0);
+    const m = Number(parts.find((p) => p.type === 'month')?.value || 0);
+    return { day: d, month: m };
+  } catch {
+    return { day: 0, month: 0 };
+  }
+}
+
+function getSmartUpcomingEvents() {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = now.getMonth() + 1;
+  const date = now.getDate();
+  const dow = now.getDay(); // 0=CN, 5=T6, 6=T7
+  const events = [...getActiveCloudEvents()];
+
+  // 1. Giáng sinh & Countdown Đón Năm Mới (15/12 -> 02/01)
+  if (month === 12 && date >= 15) {
+    const daysToNYE = 31 - date;
+    const nextYear = year + 1;
+    events.push({
+      badge: daysToNYE === 0 ? `🎆 TỐI NAY · COUNTDOWN ${nextYear}` : `🎆 CÒN ${daysToNYE} NGÀY · ĐÓN ${nextYear}`,
+      title: `Lễ hội Đón Năm Mới & Countdown ${nextYear} Đà Nẵng – Hội An`,
+      when: `31/12/${year} · 20:00 – 00:30`,
+      location: 'Quảng trường 2/9 & Công viên Biển Đông (ĐN) · Vườn tượng An Hội (Hội An)',
+      desc: 'Đại nhạc hội đếm ngược ngoài trời, trình diễn ánh sáng và không khí lễ hội rực rỡ hai bên bờ sông Hàn & Phố cổ Hội An. Nên gửi xe từ xa trước 19:30.',
+      highlight: true,
+      jumpPlaceId: 'cau-rong',
+    });
+    if (date <= 26) {
+      events.push({
+        badge: date === 25 || date === 24 ? '🎄 ĐANG DIỄN RA' : '🎄 MÙA LỄ HỘI',
+        title: 'Lễ hội Đón Giáng sinh – Chào Năm Mới bên Cầu Rồng',
+        when: `20/12 – 02/01/${nextYear}`,
+        location: 'Công viên bờ Đông & bờ Tây Cầu Rồng · Đường Bạch Đằng',
+        desc: 'Cây thông ánh sáng khổng lồ, chợ phiên Giáng sinh – ẩm thực đường phố và các tiết mục biểu diễn nghệ thuật mỗi tối.',
+        highlight: date === 24 || date === 25,
+        jumpPlaceId: 'cau-rong',
+      });
+    }
+  } else if (month === 1 && date <= 3) {
+    events.push({
+      badge: `🎊 CHÀO NĂM MỚI ${year}`,
+      title: `Du xuân & Không khí Năm Mới ${year} Đà Nẵng – Hội An`,
+      when: `01/01 – 03/01/${year}`,
+      location: 'Đường Bạch Đằng · Biển Mỹ Khê · Phố cổ Hội An',
+      desc: 'Các tuyến phố đi bộ, đường đèn trang trí và Phố cổ Hội An rực rỡ chào đón du khách đầu năm mới.',
+      highlight: true,
+      jumpPlaceId: 'pho-co-hoi-an',
+    });
+  }
+
+  // 2. Tết Nguyên Đán (tự động theo Âm lịch: 23 tháng Chạp -> mùng 10 tháng Giêng)
+  const lunar = getLunarDay(now);
+  if ((lunar.month === 12 && lunar.day >= 20) || (lunar.month === 1 && lunar.day <= 10)) {
+    events.push({
+      badge: '🏮 LỄ HỘI TẾT NGUYÊN ĐÁN',
+      title: 'Đường hoa Bạch Đằng & Phố đèn lồng du xuân Hội An',
+      when: `Âm lịch ${lunar.day}/${lunar.month} · Xuyên Tết`,
+      location: 'Đường hoa Bạch Đằng (Đà Nẵng) & Phố cổ Hội An',
+      desc: 'Check-in đường hoa rực rỡ ven sông Hàn, xem bắn pháo hoa Giao thừa và du xuân thả hoa đăng tại Hội An.',
+      highlight: true,
+      jumpPlaceId: 'pho-co-hoi-an',
+    });
+  }
+
+  // 3. Lễ hội Pháo hoa Quốc tế Đà Nẵng (DIFF: giữa tháng 5 -> giữa tháng 7)
+  if ((month === 5 && date >= 15) || month === 6 || (month === 7 && date <= 15)) {
+    events.push({
+      badge: '🎇 PHÁO HOA QUỐC TẾ DIFF',
+      title: 'Lễ hội Pháo hoa Quốc tế Đà Nẵng (DIFF)',
+      when: 'Các tối Thứ 7 hàng tuần · 20:00',
+      location: 'Sông Hàn (khu vực Cảng Sông Hàn – đường Trần Hưng Đạo)',
+      desc: 'Các đội pháo hoa quốc tế tranh tài trên bầu trời sông Hàn — nên đặt bàn rooftop hoặc đến bờ sông trước 19:00.',
+      highlight: true,
+      jumpPlaceId: 'cau-rong',
+    });
+  }
+
+  // 4. Đêm Rằm Phố Cổ Hội An (14 Âm lịch hàng tháng — kiểm tra hôm nay hoặc trong 3 ngày tới)
+  for (let offset = 0; offset <= 3; offset++) {
+    const checkD = new Date(now.getTime() + offset * 86400000);
+    const ld = getLunarDay(checkD);
+    if (ld.day === 14) {
+      events.push({
+        badge: offset === 0 ? '🌕 TỐI NAY · ĐÊM RẰM HỘI AN' : `🌕 CÒN ${offset} NGÀY · ĐÊM RẰM`,
+        title: 'Đêm Rằm Phố Cổ Hội An (14 Âm lịch)',
+        when: `${checkD.getDate()}/${checkD.getMonth() + 1} · 18:00 – 22:00`,
+        location: 'Phố cổ Hội An & Sông Hoài',
+        desc: 'Toàn khu phố cổ tắt đèn điện, chỉ thắp đèn lồng thủ công và thả hoa đăng rực rỡ trên sông Hoài.',
+        highlight: offset === 0,
+        jumpPlaceId: 'pho-co-hoi-an',
+      });
+      break;
+    }
+  }
+
+  // 5. Sự kiện định kỳ cuối tuần (Cầu Rồng & Cầu Sông Hàn)
+  const isDragonNight = dow === 5 || dow === 6 || dow === 0;
+  events.push({
+    badge: isDragonNight ? '🐉 TỐI NAY · 21:00' : '🐉 CUỐI TUẦN · T6–CN',
+    title: 'Cầu Rồng phun lửa & phun nước',
+    when: isDragonNight ? 'Tối nay · 21:00 (đến sớm 20:30)' : 'Thứ 6, Thứ 7, Chủ Nhật · 21:00',
+    location: 'Đầu Cầu Rồng (bờ Đông đường Trần Hưng Đạo, Đà Nẵng)',
+    desc: 'Rồng phun 2 lượt lửa (9 lần/lượt) và 3 lượt nước. Góc xem đẹp nhất là công viên bờ Đông hoặc du thuyền sông Hàn.',
+    highlight: isDragonNight,
+    jumpPlaceId: 'cau-rong',
+  });
+
+  events.push({
+    badge: dow === 6 || dow === 0 ? '🌉 TỐI NAY · 23:00' : '🌉 T7 – CN · 23:00',
+    title: 'Cầu Sông Hàn quay 90 độ & Phố cổ Hội An lên đèn',
+    when: 'Cầu Sông Hàn quay 23:00 T7–CN · Hội An lên đèn 18:00 mỗi tối',
+    location: 'Cầu Sông Hàn (Đà Nẵng) & Sông Hoài (Hội An)',
+    desc: 'Trải nghiệm ngắm cây cầu quay duy nhất tại Việt Nam về đêm và dạo thuyền đèn hoa đăng tại Phố cổ Hội An.',
+    highlight: false,
+    jumpPlaceId: 'pho-co-hoi-an',
+  });
+
+  return events;
+}
+
+function openEventsModal() {
+  const modal = document.getElementById('events-modal');
+  const listEl = document.getElementById('events-modal-list');
+  if (!modal || !listEl) return;
+  const events = getSmartUpcomingEvents();
+  listEl.innerHTML = events
+    .map(
+      (ev) => `
+      <div class="event-card ${ev.highlight ? 'is-highlight' : ''}">
+        <div class="event-card-top">
+          <span class="event-notice-badge">${escapeHTML(ev.badge)}</span>
+          <span class="event-card-when">${escapeHTML(ev.when)}</span>
+        </div>
+        <h4>${escapeHTML(ev.title)}</h4>
+        <p>${escapeHTML(ev.desc)}</p>
+        <div class="event-card-loc">📍 ${escapeHTML(ev.location)}</div>
+      </div>
+    `
+    )
+    .join('');
+  modal.classList.remove('hidden');
+  document.body.style.overflow = 'hidden';
+}
+
+function closeEventsModal() {
+  document.getElementById('events-modal')?.classList.add('hidden');
+  document.body.style.overflow = '';
+}
+
+function renderAdminEventsList() {
+  const listEl = document.getElementById('admin-events-list');
+  const countEl = document.getElementById('admin-events-count');
+  const endDateInput = document.getElementById('ev-end-date');
+  if (endDateInput && !endDateInput.value) {
+    const def = new Date(Date.now() + 14 * 86400000);
+    endDateInput.value = def.toISOString().slice(0, 10);
+  }
+  const cloudEvs = getActiveCloudEvents();
+  if (countEl) countEl.textContent = String(cloudEvs.length);
+  if (!listEl) return;
+  if (!cloudEvs.length) {
+    listEl.innerHTML = `<p class="form-hint" style="margin:4px 0 0;">Chưa có sự kiện tùy chỉnh nào — app đang tự hiển thị lịch sự kiện lễ hội theo ngày thực tế.</p>`;
+    return;
+  }
+  listEl.innerHTML = cloudEvs
+    .map(
+      (ev) => `
+      <div class="admin-event-row">
+        <div>
+          <strong>${escapeHTML(ev.badge)} ${escapeHTML(ev.title)}</strong>
+          <div style="color:var(--ink-muted); font-size:0.75rem;">${escapeHTML(ev.when)} · Hết hạn: ${escapeHTML(ev.endDate)}</div>
+        </div>
+        <button type="button" class="review-delete-btn" data-delete-event="${escapeHTML(ev.id)}">🗑️ Xóa</button>
+      </div>
+    `
+    )
+    .join('');
+  listEl.querySelectorAll('[data-delete-event]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const evId = btn.dataset.deleteEvent;
+      btn.disabled = true;
+      try {
+        await persistDeletePlace(evId);
+      } catch {}
+      state.userPlaces = state.userPlaces.filter((p) => p.id !== evId);
+      saveJSON(STORAGE_KEYS.userPlaces, state.userPlaces);
+      renderAdminEventsList();
+      renderEventNoticeBar();
+      showToast('Đã xóa sự kiện khỏi trang chủ.');
+    });
+  });
+}
+
 function renderEventNoticeBar() {
   const bar = document.getElementById('event-notice-bar');
   if (!bar) return;
-  const now = new Date();
-  const dow = now.getDay(); // 0=CN, 5=T6, 6=T7
-  const isDragonNight = dow === 5 || dow === 6 || dow === 0;
-  const dayNames = ['Chủ Nhật', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7'];
+  const events = getSmartUpcomingEvents();
+  const top = events[0];
+  if (!top) return;
 
   bar.classList.remove('hidden');
-  if (isDragonNight) {
-    bar.innerHTML = `
-      <div class="event-notice-main">
-        <span class="event-notice-badge">🐉 TỐI NAY · 21:00</span>
-        <span><strong>${dayNames[dow]}</strong>: <strong>Cầu Rồng phun lửa &amp; nước</strong> (nên có mặt lúc 20:30 ở bờ Đông đường Trần Hưng Đạo). 🏮 Phố cổ Hội An lên đèn từ 18:00.</span>
-      </div>
-      <div class="event-notice-actions">
-        <button type="button" class="btn btn-outline btn-sm" id="event-jump-dragon">Xem Cầu Rồng</button>
-        <button type="button" class="btn btn-outline btn-sm" id="event-jump-hoian">Phố Cổ Hội An</button>
-      </div>
-    `;
-  } else {
-    bar.innerHTML = `
-      <div class="event-notice-main">
-        <span class="event-notice-badge">✨ LỊCH SỰ KIỆN</span>
-        <span><strong>Cầu Rồng phun lửa &amp; nước</strong> diễn ra 21:00 tối Thứ 6 – Thứ 7 – Chủ Nhật · <strong>Phố cổ Hội An</strong> lên đèn hoa đăng rực rỡ từ 18:00 hằng đêm.</span>
-      </div>
-      <div class="event-notice-actions">
-        <button type="button" class="btn btn-outline btn-sm" id="event-jump-dragon">Cầu Rồng</button>
-        <button type="button" class="btn btn-outline btn-sm" id="event-jump-hoian">Phố Cổ Hội An</button>
-      </div>
-    `;
-  }
+  bar.innerHTML = `
+    <div class="event-notice-main">
+      <span class="event-notice-badge">${escapeHTML(top.badge)}</span>
+      <span><strong>${escapeHTML(top.title)}</strong> (${escapeHTML(top.when)}) — ${escapeHTML(top.desc)}</span>
+    </div>
+    <div class="event-notice-actions">
+      <button type="button" class="btn btn-primary btn-sm" id="event-open-all-btn">📅 Lịch sự kiện (${events.length})</button>
+      <button type="button" class="btn btn-outline btn-sm" id="event-jump-top">${top.jumpPlaceId === 'pho-co-hoi-an' ? 'Phố Cổ Hội An' : 'Cầu Rồng'}</button>
+    </div>
+  `;
 
-  document.getElementById('event-jump-dragon')?.addEventListener('click', () => openPlaceModal('cau-rong'));
-  document.getElementById('event-jump-hoian')?.addEventListener('click', () => openPlaceModal('pho-co-hoi-an'));
+  document.getElementById('event-open-all-btn')?.addEventListener('click', openEventsModal);
+  document.getElementById('event-jump-top')?.addEventListener('click', () => openPlaceModal(top.jumpPlaceId || 'cau-rong'));
 }
 
 let randomSpinTimer = null;
@@ -4522,6 +4737,69 @@ function init() {
   document.getElementById('planner-show-map-btn').addEventListener('click', () => {
     state.mapRouteDay = state.activeDayIndex;
     switchTab('map');
+  });
+
+  document.getElementById('close-events-modal')?.addEventListener('click', closeEventsModal);
+  document.getElementById('events-modal')?.addEventListener('click', (e) => {
+    if (e.target.id === 'events-modal') closeEventsModal();
+  });
+
+  document.getElementById('admin-event-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!state.isAdmin) return;
+    const title = document.getElementById('ev-title')?.value.trim();
+    const when = document.getElementById('ev-when')?.value.trim();
+    const location = document.getElementById('ev-location')?.value.trim() || 'Đà Nẵng – Hội An';
+    const endDate = document.getElementById('ev-end-date')?.value || '2099-12-31';
+    const desc = document.getElementById('ev-desc')?.value.trim();
+    const badge = document.getElementById('ev-badge')?.value || '🎆 SỰ KIỆN LỚN';
+    if (!title || !when || !desc) return;
+
+    const btn = document.getElementById('ev-submit-btn');
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = 'Đang đăng...';
+    }
+
+    const evRecord = {
+      id: `ev-${Date.now()}`,
+      name: title,
+      subtitle: desc,
+      area: location.toLowerCase().includes('hội an') ? 'hoian' : 'danang',
+      areaLabel: location,
+      category: 'tham-quan',
+      timeSlots: ['toi'],
+      priceLevel: 1,
+      priceRange: 'Sự kiện',
+      avgCost: 0,
+      rating: 5,
+      reviewCount: 0,
+      openHours: when,
+      bestTime: when,
+      address: location,
+      coords: [16.061, 108.227],
+      image: 'images/cau-rong.jpg',
+      tags: [EVENT_TAG, `badge:${badge}`, `end:${endDate}`],
+      mustTry: [],
+      localTip: '',
+      description: desc,
+      reviews: [],
+      isUserContributed: true,
+    };
+
+    try {
+      await persistNewPlace(evRecord);
+    } catch {}
+    state.userPlaces.unshift(evRecord);
+    saveJSON(STORAGE_KEYS.userPlaces, state.userPlaces);
+    e.target.reset();
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = '+ Đăng sự kiện ngay';
+    }
+    renderAdminEventsList();
+    renderEventNoticeBar();
+    showToast(`🎉 Đã đăng sự kiện "${title}" lên trang chủ cho mọi người!`);
   });
 
   document.getElementById('lightbox-close')?.addEventListener('click', closeMediaLightbox);

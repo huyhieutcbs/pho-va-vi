@@ -31,7 +31,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Playfair+Display:ital,wght@0,600;0,700;1,600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
-  <link rel="stylesheet" href="styles.css?v=34" />
+  <link rel="stylesheet" href="styles.css?v=35" />
 </head>
 <body>
   <!-- Top Navigation -->
@@ -854,6 +854,30 @@
 
         <div id="admin-panel-body" class="hidden">
           <div id="admin-analytics-box" class="admin-analytics-grid"></div>
+          <details class="admin-events-box" id="admin-events-box">
+            <summary>🎉 Quản lý &amp; Đăng sự kiện nổi bật lên trang chủ (<span id="admin-events-count">0</span>)</summary>
+            <form id="admin-event-form" class="admin-event-form">
+              <div class="form-row-2">
+                <input type="text" id="ev-title" placeholder="Tên sự kiện (vd: Countdown Đón Năm Mới 2027) *" required />
+                <input type="text" id="ev-when" placeholder="Thời gian (vd: 31/12 · 20:00 – 00:30) *" required />
+              </div>
+              <div class="form-row-2">
+                <input type="text" id="ev-location" placeholder="Địa điểm (vd: Quảng trường 2/9, Đà Nẵng)" />
+                <input type="date" id="ev-end-date" title="Ngày tự động ẩn sự kiện sau khi kết thúc" required />
+              </div>
+              <input type="text" id="ev-desc" placeholder="Mô tả ngắn gọn, điểm nhấn hoặc mẹo gửi xe..." required />
+              <div class="admin-event-form-foot">
+                <select id="ev-badge" class="select-input">
+                  <option value="🎆 SỰ KIỆN LỚN">🎆 SỰ KIỆN LỚN</option>
+                  <option value="🎉 LỄ HỘI MỚI">🎉 LỄ HỘI MỚI</option>
+                  <option value="🎵 NHẠC HỘI">🎵 NHẠC HỘI</option>
+                  <option value="🍜 HỘI CHỢ ẨM THỰC">🍜 HỘI CHỢ ẨM THỰC</option>
+                </select>
+                <button type="submit" class="btn btn-primary btn-sm" id="ev-submit-btn">+ Đăng sự kiện ngay</button>
+              </div>
+            </form>
+            <div id="admin-events-list" class="admin-events-list"></div>
+          </details>
           <div class="admin-panel-toolbar">
             <strong id="admin-pending-summary">Đang có 0 quán chờ duyệt</strong>
             <div class="admin-toolbar-actions">
@@ -926,6 +950,18 @@
     <div class="lightbox-caption" id="lightbox-caption"></div>
   </div>
 
+  <!-- ==================== UPCOMING EVENTS CALENDAR MODAL ==================== -->
+  <div class="modal-backdrop hidden no-print" id="events-modal" role="dialog" aria-modal="true" aria-labelledby="events-modal-title">
+    <div class="modal-dialog modal-sm">
+      <button class="modal-close" id="close-events-modal" aria-label="Đóng">&times;</button>
+      <div class="modal-body-pad" style="padding:26px 22px 22px;">
+        <div class="section-eyebrow">Tự động cập nhật theo lịch thực tế &amp; Âm lịch</div>
+        <h3 id="events-modal-title" style="margin:0 0 14px; padding-right:38px;">🎉 Lịch sự kiện Đà Nẵng · Hội An</h3>
+        <div id="events-modal-list" class="events-modal-list"></div>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast Container -->
   <div class="toast-container no-print" id="toast-container" aria-live="polite"></div>
 
@@ -950,6 +986,6 @@
   </nav>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-  <script type="module" src="app.js?v=34"></script>
+  <script type="module" src="app.js?v=35"></script>
 </body>
 </html>

@@ -10,6 +10,7 @@
 const RUNTIME_KEY = 'phovavi_supabase_runtime_v1';
 
 export const PENDING_TAG = '__pending__';
+export const EVENT_TAG = '__event__';
 export const EDIT_TAG_PREFIX = '__edit__:';
 export const REVIEW_PHOTO_MARKER = '\n[[PHOTO:';
 export const REVIEW_MEDIA_MARKER = '\n[[MEDIA:';
