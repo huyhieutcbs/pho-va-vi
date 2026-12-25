@@ -1,4 +1,4 @@
-import { AREAS, CATEGORIES, DEFAULT_JOURNAL, DEFAULT_TRIP, PLACES, TIME_SLOTS, TRIP_TEMPLATES } from './data.js?v=35';
+import { AREAS, CATEGORIES, DEFAULT_JOURNAL, DEFAULT_TRIP, PLACES, TIME_SLOTS, TRIP_TEMPLATES } from './data.js?v=36';
 import {
   AREA_LABELS_EN,
   CATEGORY_LABELS_EN,
@@ -6,7 +6,7 @@ import {
   TEMPLATE_EN,
   TIME_SLOT_LABELS_EN,
   UI_STRINGS,
-} from './i18n.js?v=35';
+} from './i18n.js?v=36';
 import {
   ADMIN_PIN,
   clearRuntimeSupabaseConfig,
@@ -26,7 +26,7 @@ import {
   sbUpsertPlace,
   SUPABASE_SCHEMA_SQL,
   testSupabaseConnection,
-} from './supabase-config.js?v=35';
+} from './supabase-config.js?v=36';
 
 const STORAGE_KEYS = {
   favorites: 'phovavi_favorites_v1',
@@ -316,6 +316,8 @@ function getActiveCloudEvents() {
         endDate,
         isCloud: true,
         highlight: true,
+        daysAway: 0,
+        priority: 0,
       };
     })
     .filter((ev) => !ev.endDate || ev.endDate >= todayISO);
@@ -3507,7 +3509,7 @@ function getSmartUpcomingEvents() {
 
   // 1. Giáng sinh & Countdown Đón Năm Mới (15/12 -> 02/01)
   if (month === 12 && date >= 15) {
-    const daysToNYE = 31 - date;
+    const daysToNYE = Math.max(0, 31 - date);
     const nextYear = year + 1;
     events.push({
       badge: daysToNYE === 0 ? `🎆 TỐI NAY · COUNTDOWN ${nextYear}` : `🎆 CÒN ${daysToNYE} NGÀY · ĐÓN ${nextYear}`,
@@ -3515,17 +3517,22 @@ function getSmartUpcomingEvents() {
       when: `31/12/${year} · 20:00 – 00:30`,
       location: 'Quảng trường 2/9 & Công viên Biển Đông (ĐN) · Vườn tượng An Hội (Hội An)',
       desc: 'Đại nhạc hội đếm ngược ngoài trời, trình diễn ánh sáng và không khí lễ hội rực rỡ hai bên bờ sông Hàn & Phố cổ Hội An. Nên gửi xe từ xa trước 19:30.',
-      highlight: true,
+      highlight: daysToNYE <= 1,
+      daysAway: daysToNYE,
+      priority: 1,
       jumpPlaceId: 'cau-rong',
     });
     if (date <= 26) {
+      const xmasDays = date >= 20 ? 0 : 20 - date;
       events.push({
-        badge: date === 25 || date === 24 ? '🎄 ĐANG DIỄN RA' : '🎄 MÙA LỄ HỘI',
+        badge: date === 25 || date === 24 ? '🎄 HÔM NAY · GIÁNG SINH' : xmasDays === 0 ? '🎄 ĐANG DIỄN RA' : `🎄 CÒN ${xmasDays} NGÀY`,
         title: 'Lễ hội Đón Giáng sinh – Chào Năm Mới bên Cầu Rồng',
         when: `20/12 – 02/01/${nextYear}`,
         location: 'Công viên bờ Đông & bờ Tây Cầu Rồng · Đường Bạch Đằng',
         desc: 'Cây thông ánh sáng khổng lồ, chợ phiên Giáng sinh – ẩm thực đường phố và các tiết mục biểu diễn nghệ thuật mỗi tối.',
-        highlight: date === 24 || date === 25,
+        highlight: xmasDays === 0,
+        daysAway: xmasDays,
+        priority: 1,
         jumpPlaceId: 'cau-rong',
       });
     }
@@ -3537,33 +3544,40 @@ function getSmartUpcomingEvents() {
       location: 'Đường Bạch Đằng · Biển Mỹ Khê · Phố cổ Hội An',
       desc: 'Các tuyến phố đi bộ, đường đèn trang trí và Phố cổ Hội An rực rỡ chào đón du khách đầu năm mới.',
       highlight: true,
+      daysAway: 0,
+      priority: 1,
       jumpPlaceId: 'pho-co-hoi-an',
     });
   }
 
-  // 2. Tết Nguyên Đán (tự động theo Âm lịch: 23 tháng Chạp -> mùng 10 tháng Giêng)
+  // 2. Tết Nguyên Đán (tự động theo Âm lịch: 20 tháng Chạp -> mùng 10 tháng Giêng)
   const lunar = getLunarDay(now);
   if ((lunar.month === 12 && lunar.day >= 20) || (lunar.month === 1 && lunar.day <= 10)) {
     events.push({
-      badge: '🏮 LỄ HỘI TẾT NGUYÊN ĐÁN',
+      badge: '🏮 ĐANG DIỄN RA · TẾT NGUYÊN ĐÁN',
       title: 'Đường hoa Bạch Đằng & Phố đèn lồng du xuân Hội An',
       when: `Âm lịch ${lunar.day}/${lunar.month} · Xuyên Tết`,
       location: 'Đường hoa Bạch Đằng (Đà Nẵng) & Phố cổ Hội An',
       desc: 'Check-in đường hoa rực rỡ ven sông Hàn, xem bắn pháo hoa Giao thừa và du xuân thả hoa đăng tại Hội An.',
       highlight: true,
+      daysAway: 0,
+      priority: 1,
       jumpPlaceId: 'pho-co-hoi-an',
     });
   }
 
   // 3. Lễ hội Pháo hoa Quốc tế Đà Nẵng (DIFF: giữa tháng 5 -> giữa tháng 7)
   if ((month === 5 && date >= 15) || month === 6 || (month === 7 && date <= 15)) {
+    const daysToSat = (6 - dow + 7) % 7;
     events.push({
-      badge: '🎇 PHÁO HOA QUỐC TẾ DIFF',
+      badge: daysToSat === 0 ? '🎇 TỐI NAY · PHÁO HOA DIFF' : `🎇 CÒN ${daysToSat} NGÀY · PHÁO HOA DIFF`,
       title: 'Lễ hội Pháo hoa Quốc tế Đà Nẵng (DIFF)',
-      when: 'Các tối Thứ 7 hàng tuần · 20:00',
+      when: daysToSat === 0 ? 'Tối nay · 20:00' : 'Các tối Thứ 7 hàng tuần · 20:00',
       location: 'Sông Hàn (khu vực Cảng Sông Hàn – đường Trần Hưng Đạo)',
       desc: 'Các đội pháo hoa quốc tế tranh tài trên bầu trời sông Hàn — nên đặt bàn rooftop hoặc đến bờ sông trước 19:00.',
-      highlight: true,
+      highlight: daysToSat <= 1,
+      daysAway: daysToSat,
+      priority: 1,
       jumpPlaceId: 'cau-rong',
     });
   }
@@ -3580,6 +3594,8 @@ function getSmartUpcomingEvents() {
         location: 'Phố cổ Hội An & Sông Hoài',
         desc: 'Toàn khu phố cổ tắt đèn điện, chỉ thắp đèn lồng thủ công và thả hoa đăng rực rỡ trên sông Hoài.',
         highlight: offset === 0,
+        daysAway: offset,
+        priority: 2,
         jumpPlaceId: 'pho-co-hoi-an',
       });
       break;
@@ -3588,26 +3604,35 @@ function getSmartUpcomingEvents() {
 
   // 5. Sự kiện định kỳ cuối tuần (Cầu Rồng & Cầu Sông Hàn)
   const isDragonNight = dow === 5 || dow === 6 || dow === 0;
+  const daysToDragon = isDragonNight ? 0 : (5 - dow + 7) % 7;
   events.push({
-    badge: isDragonNight ? '🐉 TỐI NAY · 21:00' : '🐉 CUỐI TUẦN · T6–CN',
+    badge: isDragonNight ? '🐉 TỐI NAY · 21:00' : `🐉 CÒN ${daysToDragon} NGÀY · T6–CN`,
     title: 'Cầu Rồng phun lửa & phun nước',
     when: isDragonNight ? 'Tối nay · 21:00 (đến sớm 20:30)' : 'Thứ 6, Thứ 7, Chủ Nhật · 21:00',
     location: 'Đầu Cầu Rồng (bờ Đông đường Trần Hưng Đạo, Đà Nẵng)',
     desc: 'Rồng phun 2 lượt lửa (9 lần/lượt) và 3 lượt nước. Góc xem đẹp nhất là công viên bờ Đông hoặc du thuyền sông Hàn.',
     highlight: isDragonNight,
+    daysAway: daysToDragon,
+    priority: 2,
     jumpPlaceId: 'cau-rong',
   });
 
+  const isHanBridgeNight = dow === 6 || dow === 0;
+  const daysToHanBridge = isHanBridgeNight ? 0 : (6 - dow + 7) % 7;
   events.push({
-    badge: dow === 6 || dow === 0 ? '🌉 TỐI NAY · 23:00' : '🌉 T7 – CN · 23:00',
+    badge: isHanBridgeNight ? '🌉 TỐI NAY · 23:00' : daysToHanBridge === 1 ? '🌉 NGÀY MAI · 23:00' : `🌉 CÒN ${daysToHanBridge} NGÀY · T7–CN`,
     title: 'Cầu Sông Hàn quay 90 độ & Phố cổ Hội An lên đèn',
-    when: 'Cầu Sông Hàn quay 23:00 T7–CN · Hội An lên đèn 18:00 mỗi tối',
+    when: isHanBridgeNight ? 'Tối nay · 23:00 · Hội An lên đèn 18:00' : 'Cầu Sông Hàn quay 23:00 T7–CN · Hội An lên đèn 18:00 mỗi tối',
     location: 'Cầu Sông Hàn (Đà Nẵng) & Sông Hoài (Hội An)',
     desc: 'Trải nghiệm ngắm cây cầu quay duy nhất tại Việt Nam về đêm và dạo thuyền đèn hoa đăng tại Phố cổ Hội An.',
-    highlight: false,
+    highlight: isHanBridgeNight,
+    daysAway: daysToHanBridge,
+    priority: 3,
     jumpPlaceId: 'pho-co-hoi-an',
   });
 
+  // Tự động sắp xếp sự kiện diễn ra gần nhất (hôm nay / tối nay) lên đầu
+  events.sort((a, b) => (a.daysAway ?? 99) - (b.daysAway ?? 99) || (a.priority ?? 9) - (b.priority ?? 9));
   return events;
 }
 
@@ -3690,12 +3715,21 @@ function renderEventNoticeBar() {
   const events = getSmartUpcomingEvents();
   const top = events[0];
   if (!top) return;
+  const todayEvents = events.filter((e) => e.daysAway === 0);
+  const secondToday = todayEvents.length >= 2 ? todayEvents[1] : null;
 
   bar.classList.remove('hidden');
   bar.innerHTML = `
     <div class="event-notice-main">
       <span class="event-notice-badge">${escapeHTML(top.badge)}</span>
-      <span><strong>${escapeHTML(top.title)}</strong> (${escapeHTML(top.when)}) — ${escapeHTML(top.desc)}</span>
+      <span>
+        <strong>${escapeHTML(top.title)}</strong> (${escapeHTML(top.when)})
+        ${
+          secondToday
+            ? ` · <strong>${escapeHTML(secondToday.badge)}: ${escapeHTML(secondToday.title)}</strong>`
+            : ` — ${escapeHTML(top.desc)}`
+        }
+      </span>
     </div>
     <div class="event-notice-actions">
       <button type="button" class="btn btn-primary btn-sm" id="event-open-all-btn">📅 Lịch sự kiện (${events.length})</button>
