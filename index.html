@@ -31,7 +31,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Playfair+Display:ital,wght@0,600;0,700;1,600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
-  <link rel="stylesheet" href="styles.css?v=35" />
+  <link rel="stylesheet" href="styles.css?v=37" />
 </head>
 <body>
   <!-- Top Navigation -->
@@ -312,21 +312,34 @@
 
           <div class="smart-grid">
             <div class="form-group">
-              <label for="smart-days" id="smart-days-label">Thời lượng</label>
-              <select id="smart-days" class="select-input full-width">
-                <option value="1">1 ngày</option>
-                <option value="2" selected>2 ngày</option>
-                <option value="3">3 ngày</option>
-                <option value="4">4 ngày</option>
-              </select>
+              <label for="smart-days" id="smart-days-label">Thời lượng (tự nhập 1–14 ngày)</label>
+              <div class="smart-num-input-wrap">
+                <input type="number" id="smart-days" class="select-input full-width" min="1" max="14" value="2" inputmode="numeric" required />
+                <span class="smart-num-unit">ngày</span>
+              </div>
+              <div class="smart-quick-chips" id="smart-days-chips">
+                <button type="button" class="smart-chip" data-days="1">1N</button>
+                <button type="button" class="smart-chip active" data-days="2">2N</button>
+                <button type="button" class="smart-chip" data-days="3">3N</button>
+                <button type="button" class="smart-chip" data-days="4">4N</button>
+                <button type="button" class="smart-chip" data-days="5">5N</button>
+                <button type="button" class="smart-chip" data-days="7">7N</button>
+              </div>
             </div>
             <div class="form-group">
-              <label for="smart-budget" id="smart-budget-label">Ngân sách / ngày</label>
-              <select id="smart-budget" class="select-input full-width">
-                <option value="320000">Tiết kiệm (~300k/ngày)</option>
-                <option value="750000" selected>Cân bằng (~750k/ngày)</option>
-                <option value="1600000">Thoải mái (~1.5tr/ngày)</option>
-              </select>
+              <label for="smart-budget" id="smart-budget-label">Ngân sách / ngày (<span id="smart-budget-preview">750.000đ</span>)</label>
+              <div class="smart-num-input-wrap">
+                <input type="number" id="smart-budget" class="select-input full-width" min="0" max="50000000" step="50000" value="750000" inputmode="numeric" placeholder="0 = Không giới hạn" />
+                <span class="smart-num-unit">đ</span>
+              </div>
+              <div class="smart-quick-chips" id="smart-budget-chips">
+                <button type="button" class="smart-chip" data-budget="300000">300k</button>
+                <button type="button" class="smart-chip" data-budget="500000">500k</button>
+                <button type="button" class="smart-chip active" data-budget="750000">750k</button>
+                <button type="button" class="smart-chip" data-budget="1000000">1tr</button>
+                <button type="button" class="smart-chip" data-budget="1500000">1.5tr</button>
+                <button type="button" class="smart-chip" data-budget="0">Tự do</button>
+              </div>
             </div>
             <div class="form-group">
               <label for="smart-area" id="smart-area-label">Khu vực</label>
@@ -986,6 +999,6 @@
   </nav>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-  <script type="module" src="app.js?v=36"></script>
+  <script type="module" src="app.js?v=37"></script>
 </body>
 </html>

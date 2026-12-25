@@ -1,4 +1,4 @@
-import { AREAS, CATEGORIES, DEFAULT_JOURNAL, DEFAULT_TRIP, PLACES, TIME_SLOTS, TRIP_TEMPLATES } from './data.js?v=36';
+import { AREAS, CATEGORIES, DEFAULT_JOURNAL, DEFAULT_TRIP, PLACES, TIME_SLOTS, TRIP_TEMPLATES } from './data.js?v=37';
 import {
   AREA_LABELS_EN,
   CATEGORY_LABELS_EN,
@@ -6,7 +6,7 @@ import {
   TEMPLATE_EN,
   TIME_SLOT_LABELS_EN,
   UI_STRINGS,
-} from './i18n.js?v=36';
+} from './i18n.js?v=37';
 import {
   ADMIN_PIN,
   clearRuntimeSupabaseConfig,
@@ -26,7 +26,7 @@ import {
   sbUpsertPlace,
   SUPABASE_SCHEMA_SQL,
   testSupabaseConnection,
-} from './supabase-config.js?v=36';
+} from './supabase-config.js?v=37';
 
 const STORAGE_KEYS = {
   favorites: 'phovavi_favorites_v1',
@@ -2495,23 +2495,40 @@ function generateSmartItinerary({ daysCount, dailyBudget, areaFocus, pace, vibes
     let areaLabelTitle = '';
     if (dayArea === 'danang') {
       daNangDayIdx += 1;
-      if (state.lang === 'en') {
-        areaLabelTitle = daNangDayIdx === 1 ? 'Da Nang Coastal & Food Discovery' : 'Son Tra, Bridges & Da Nang Specialties';
-      } else {
-        areaLabelTitle = daNangDayIdx === 1 ? 'Khám phá Biển & Ẩm thực Đà Nẵng' : 'Sơn Trà, Biểu tượng & Đặc sản Đà Thành';
-      }
+      const dnTitlesVi = [
+        'Khám phá Biển & Ẩm thực Đà Nẵng',
+        'Sơn Trà, Biểu tượng & Đặc sản Đà Thành',
+        'Bà Nà Hills, Cafe chill & Hải sản Đà Nẵng',
+        'Khám phá thêm góc bản địa Đà Nẵng',
+      ];
+      const dnTitlesEn = [
+        'Da Nang Coastal & Food Discovery',
+        'Son Tra, Bridges & Da Nang Specialties',
+        'Ba Na Hills, Cafes & Seafood Da Nang',
+        'More Local Gems in Da Nang',
+      ];
+      areaLabelTitle = (state.lang === 'en' ? dnTitlesEn : dnTitlesVi)[Math.min(daNangDayIdx - 1, 3)];
     } else if (dayArea === 'hoian') {
       hoiAnDayIdx += 1;
-      if (state.lang === 'en') {
-        areaLabelTitle = hoiAnDayIdx === 1 ? 'Hoi An Heritage & Local Flavors' : 'An Bang Beach, Coconut Forest & Hoi An Cafes';
-      } else {
-        areaLabelTitle = hoiAnDayIdx === 1 ? 'Di sản Phố Cổ & Đặc sản Hội An' : 'Biển An Bàng, Rừng Dừa & Cà phê Hội An';
-      }
+      const haTitlesVi = [
+        'Di sản Phố Cổ & Đặc sản Hội An',
+        'Biển An Bàng, Rừng Dừa & Cà phê Hội An',
+        'Làng nghề Trà Quế, Thanh Hà & Ẩm thực Hội An',
+        'Nhịp sống chậm & Quán ngon Hội An',
+      ];
+      const haTitlesEn = [
+        'Hoi An Heritage & Local Flavors',
+        'An Bang Beach, Coconut Forest & Hoi An Cafes',
+        'Tra Que, Thanh Ha Craft Villages & Food',
+        'Slow Living & Hidden Gems in Hoi An',
+      ];
+      areaLabelTitle = (state.lang === 'en' ? haTitlesEn : haTitlesVi)[Math.min(hoiAnDayIdx - 1, 3)];
     } else {
       areaLabelTitle = state.lang === 'en' ? 'Da Nang – Hoi An Express Highlights' : 'Trải nghiệm tinh hoa Đà Nẵng – Hội An';
     }
 
     let dayCost = 0;
+    const effectiveBudget = dailyBudget > 0 ? dailyBudget : 20000000;
     const dayItems = [];
 
     for (let sIdx = 0; sIdx < stopsPerDay; sIdx++) {
@@ -2530,9 +2547,9 @@ function generateSmartItinerary({ daysCount, dailyBudget, areaFocus, pace, vibes
         if (targetCats.includes(p.category)) score += 24;
         if (preferredCats.size === 0 || preferredCats.has(p.category)) score += 18;
         // Budget fit check
-        if (dayCost + p.avgCost <= dailyBudget) {
+        if (dayCost + p.avgCost <= effectiveBudget) {
           score += 18;
-        } else if (p.avgCost > dailyBudget * 0.75) {
+        } else if (p.avgCost > effectiveBudget * 0.75) {
           score -= 40;
         } else {
           score -= 14;
@@ -4267,10 +4284,45 @@ function init() {
   });
 
   // Smart Trip Generator form
+  const smartDaysInput = document.getElementById('smart-days');
+  const smartBudgetInput = document.getElementById('smart-budget');
+  const smartBudgetPreview = document.getElementById('smart-budget-preview');
+
+  const syncSmartChips = () => {
+    const dVal = Number(smartDaysInput?.value || 2);
+    document.querySelectorAll('#smart-days-chips .smart-chip').forEach((c) => {
+      c.classList.toggle('active', Number(c.dataset.days) === dVal);
+    });
+    const rawB = smartBudgetInput?.value?.trim();
+    const bVal = rawB === '' ? 0 : Math.max(0, Number(rawB) || 0);
+    if (smartBudgetPreview) {
+      smartBudgetPreview.textContent = bVal > 0 ? formatVND(bVal) : 'Không giới hạn';
+    }
+    document.querySelectorAll('#smart-budget-chips .smart-chip').forEach((c) => {
+      c.classList.toggle('active', Number(c.dataset.budget) === bVal);
+    });
+  };
+
+  smartDaysInput?.addEventListener('input', syncSmartChips);
+  smartBudgetInput?.addEventListener('input', syncSmartChips);
+  document.querySelectorAll('#smart-days-chips .smart-chip').forEach((c) => {
+    c.addEventListener('click', () => {
+      if (smartDaysInput) smartDaysInput.value = c.dataset.days;
+      syncSmartChips();
+    });
+  });
+  document.querySelectorAll('#smart-budget-chips .smart-chip').forEach((c) => {
+    c.addEventListener('click', () => {
+      if (smartBudgetInput) smartBudgetInput.value = c.dataset.budget;
+      syncSmartChips();
+    });
+  });
+
   document.getElementById('smart-planner-form').addEventListener('submit', (e) => {
     e.preventDefault();
-    const daysCount = Number(document.getElementById('smart-days').value) || 2;
-    const dailyBudget = Number(document.getElementById('smart-budget').value) || 750000;
+    const daysCount = Math.max(1, Math.min(14, Math.round(Number(smartDaysInput?.value) || 2)));
+    const rawBudget = smartBudgetInput?.value?.trim();
+    const dailyBudget = rawBudget === '' ? 0 : Math.max(0, Number(rawBudget) || 0);
     const areaFocus = document.getElementById('smart-area').value || 'all';
     const pace = document.getElementById('smart-pace').value || 'active';
     const vibes = [...document.querySelectorAll('input[name="smart-vibe"]:checked')].map((el) => el.value);

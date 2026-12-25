@@ -3819,3 +3819,53 @@ body.dark-theme .leaflet-popup-tip {
   border: 1px solid var(--border);
   font-size: 0.8rem;
 }
+
+/* ==================== V37: CUSTOM DURATION & BUDGET INPUTS ==================== */
+.smart-num-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.smart-num-input-wrap input {
+  padding-right: 46px;
+}
+
+.smart-num-unit {
+  position: absolute;
+  right: 12px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--ink-muted);
+  pointer-events: none;
+}
+
+.smart-quick-chips {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+}
+
+.smart-chip {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--ink-muted);
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.smart-chip:hover {
+  border-color: var(--primary);
+  color: var(--ink);
+}
+
+.smart-chip.active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+}
