@@ -103,9 +103,9 @@ a {
 
 .container {
   width: 100%;
-  max-width: 1220px;
+  max-width: none;
   margin: 0 auto;
-  padding: 0 24px;
+  padding: 0 clamp(16px, 2vw, 32px);
 }
 
 .full-width {
@@ -936,8 +936,8 @@ a {
 /* ==================== PLACE CARDS ==================== */
 .places-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(335px, 1fr));
-  gap: 24px;
+  grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+  gap: 22px;
 }
 
 .place-card {
