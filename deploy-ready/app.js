@@ -1,4 +1,4 @@
-import { AREAS, CATEGORIES, DEFAULT_JOURNAL, DEFAULT_TRIP, PLACES, TIME_SLOTS, TRIP_TEMPLATES } from './data.js?v=38';
+import { AREAS, CATEGORIES, DEFAULT_JOURNAL, DEFAULT_TRIP, PLACES, TIME_SLOTS, TRIP_TEMPLATES } from './data.js?v=39';
 import {
   AREA_LABELS_EN,
   CATEGORY_LABELS_EN,
@@ -6,7 +6,7 @@ import {
   TEMPLATE_EN,
   TIME_SLOT_LABELS_EN,
   UI_STRINGS,
-} from './i18n.js?v=38';
+} from './i18n.js?v=39';
 import {
   ADMIN_PIN,
   clearRuntimeSupabaseConfig,
@@ -26,7 +26,7 @@ import {
   sbUpsertPlace,
   SUPABASE_SCHEMA_SQL,
   testSupabaseConnection,
-} from './supabase-config.js?v=38';
+} from './supabase-config.js?v=39';
 
 const STORAGE_KEYS = {
   favorites: 'phovavi_favorites_v1',
@@ -38,6 +38,9 @@ const STORAGE_KEYS = {
   lang: 'phovavi_lang_v1',
   gmapsKey: 'phovavi_gmaps_key_v1',
   adminUnlocked: 'phovavi_admin_unlocked_v1',
+  checkins: 'phovavi_checkins_v1',
+  expenses: 'phovavi_expenses_v1',
+  packing: 'phovavi_packing_v1',
 };
 
 const PAGE_SIZE = 12;
@@ -52,6 +55,7 @@ const DEFAULT_CATEGORY_IMAGES = {
 
 const state = {
   activeTab: 'explore',
+  plannerSubtab: 'schedule',
   personalSubtab: 'favorites',
   search: '',
   area: 'all',
@@ -76,6 +80,9 @@ const state = {
   trip: loadJSON(STORAGE_KEYS.trip, structuredClone(DEFAULT_TRIP)),
   userReviews: loadJSON(STORAGE_KEYS.reviews, {}),
   journal: loadJSON(STORAGE_KEYS.journal, structuredClone(DEFAULT_JOURNAL)),
+  checkins: loadJSON(STORAGE_KEYS.checkins, []),
+  expenses: loadJSON(STORAGE_KEYS.expenses, { members: ['Bạn', 'Minh', 'Lan'], items: [] }),
+  packing: loadJSON(STORAGE_KEYS.packing, null),
   userPlaces: loadJSON(STORAGE_KEYS.userPlaces, []),
   backendMode: 'local', // 'supabase' | 'sqlite' | 'local'
   isAdmin: localStorage.getItem(STORAGE_KEYS.adminUnlocked) === '1',
@@ -1302,6 +1309,7 @@ function openPlaceModal(placeId) {
           📘 Facebook
         </a>
         <button class="btn btn-outline btn-sm" id="modal-fav-btn">${isFav ? t('btnSaved') : t('btnSaveFav')}</button>
+        <button class="btn ${state.checkins.includes(place.id) ? 'btn-teal' : 'btn-outline'} btn-sm" id="modal-checkin-btn">${state.checkins.includes(place.id) ? '✓ Đã check-in' : '📍 Check-in'}</button>
         <button class="btn btn-outline btn-sm" id="modal-view-map-btn">${t('btnViewOnMap')}</button>
         <button class="btn btn-outline btn-sm" id="modal-suggest-edit-btn">✏️ Cập nhật ảnh / thông tin</button>
         ${
@@ -1507,6 +1515,11 @@ function openPlaceModal(placeId) {
 
   document.getElementById('modal-fav-btn').addEventListener('click', () => {
     toggleFavorite(place.id);
+    openPlaceModal(place.id);
+  });
+
+  document.getElementById('modal-checkin-btn')?.addEventListener('click', () => {
+    toggleCheckin(place.id);
     openPlaceModal(place.id);
   });
 
@@ -3404,12 +3417,16 @@ function populateJournalPlaceSelect() {
 function renderPersonalSection() {
   document.getElementById('fav-count-inline').textContent = state.favorites.length;
   document.getElementById('diary-count-inline').textContent = state.journal.length;
+  const ckEl = document.getElementById('checkin-count-inline');
+  if (ckEl) ckEl.textContent = state.checkins.length;
 
   document.querySelectorAll('[data-subtab]').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.subtab === state.personalSubtab);
   });
   document.getElementById('subview-favorites').classList.toggle('active', state.personalSubtab === 'favorites');
   document.getElementById('subview-diary').classList.toggle('active', state.personalSubtab === 'diary');
+  document.getElementById('subview-passport')?.classList.toggle('active', state.personalSubtab === 'passport');
+  renderPassportSection();
 
   const favPlaces = state.favorites.map(getPlaceById).filter(Boolean);
   const favGrid = document.getElementById('favorites-grid');
@@ -3962,7 +3979,7 @@ async function exportItineraryAsImage() {
   ctx.fillText('Tạo lịch trình Đà Nẵng – Hội An miễn phí tại:', 108, 1782);
   ctx.fillStyle = '#E5B267';
   ctx.font = '700 32px "Be Vietnam Pro", system-ui, sans-serif';
-  ctx.fillText('pho-va-vi.netlify.app', 108, 1826);
+  ctx.fillText('phovavi.pages.dev', 108, 1826);
 
   trackAppEvent('storyExports');
 
@@ -4136,6 +4153,436 @@ function closeWeatherModal() {
   if (!modal) return;
   modal.classList.add('hidden');
   document.body.style.overflow = '';
+}
+
+/* ==================== V39: SPLIT BILL, SMART PACKING & TRAVEL PASSPORT ==================== */
+function switchPlannerSubtab(sub) {
+  state.plannerSubtab = sub || 'schedule';
+  document.querySelectorAll('[data-planner-subtab]').forEach((b) => {
+    b.classList.toggle('active', b.dataset.plannerSubtab === state.plannerSubtab);
+  });
+  document.getElementById('planner-subview-schedule')?.classList.toggle('active', state.plannerSubtab === 'schedule');
+  document.getElementById('planner-subview-expenses')?.classList.toggle('active', state.plannerSubtab === 'expenses');
+  document.getElementById('planner-subview-packing')?.classList.toggle('active', state.plannerSubtab === 'packing');
+  if (state.plannerSubtab === 'expenses') renderExpensesToolkit();
+  if (state.plannerSubtab === 'packing') renderPackingToolkit();
+}
+
+function computeSettlements(members, items) {
+  const balances = {};
+  members.forEach((m) => (balances[m] = 0));
+  let totalSpent = 0;
+
+  items.forEach((it) => {
+    const amt = Number(it.amount) || 0;
+    if (amt <= 0) return;
+    totalSpent += amt;
+    const payer = members.includes(it.payer) ? it.payer : members[0];
+    if (payer) balances[payer] = (balances[payer] || 0) + amt;
+    const share = amt / Math.max(members.length, 1);
+    members.forEach((m) => {
+      balances[m] = (balances[m] || 0) - share;
+    });
+  });
+
+  const debtors = [];
+  const creditors = [];
+  Object.entries(balances).forEach(([name, bal]) => {
+    if (bal < -500) debtors.push({ name, amt: -bal });
+    else if (bal > 500) creditors.push({ name, amt: bal });
+  });
+  debtors.sort((a, b) => b.amt - a.amt);
+  creditors.sort((a, b) => b.amt - a.amt);
+
+  const transfers = [];
+  let i = 0;
+  let j = 0;
+  while (i < debtors.length && j < creditors.length) {
+    const pay = Math.min(debtors[i].amt, creditors[j].amt);
+    if (pay >= 1000) {
+      transfers.push({ from: debtors[i].name, to: creditors[j].name, amount: Math.round(pay / 1000) * 1000 });
+    }
+    debtors[i].amt -= pay;
+    creditors[j].amt -= pay;
+    if (debtors[i].amt < 500) i++;
+    if (creditors[j].amt < 500) j++;
+  }
+  return { totalSpent, perPerson: members.length ? Math.round(totalSpent / members.length) : 0, transfers };
+}
+
+function renderExpensesToolkit() {
+  if (!state.expenses || !Array.isArray(state.expenses.members)) {
+    state.expenses = { members: ['Bạn', 'Minh', 'Lan'], items: [] };
+  }
+  const { members, items } = state.expenses;
+
+  const membersEl = document.getElementById('expense-members-list');
+  if (membersEl) {
+    membersEl.innerHTML = members
+      .map(
+        (m, idx) => `
+      <span class="member-chip">
+        ${escapeHTML(m)}
+        ${members.length > 1 ? `<button type="button" data-remove-member="${idx}" aria-label="Xóa ${escapeHTML(m)}">&times;</button>` : ''}
+      </span>
+    `
+      )
+      .join('');
+    membersEl.querySelectorAll('[data-remove-member]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.expenses.members.splice(Number(btn.dataset.removeMember), 1);
+        saveJSON(STORAGE_KEYS.expenses, state.expenses);
+        renderExpensesToolkit();
+      });
+    });
+  }
+
+  const payerSel = document.getElementById('exp-payer');
+  if (payerSel) {
+    const prev = payerSel.value;
+    payerSel.innerHTML = members.map((m) => `<option value="${escapeHTML(m)}">${escapeHTML(m)}</option>`).join('');
+    if (members.includes(prev)) payerSel.value = prev;
+  }
+
+  const { totalSpent, perPerson, transfers } = computeSettlements(members, items);
+  const sumEl = document.getElementById('expense-summary-line');
+  if (sumEl) {
+    sumEl.textContent = `Tổng chi: ${formatVND(totalSpent)} · Bình quân ${formatVND(perPerson)} / người (${members.length} người)`;
+  }
+
+  const settleEl = document.getElementById('expense-settlements');
+  if (settleEl) {
+    if (!items.length) {
+      settleEl.innerHTML = `<p class="form-hint" style="margin:0;">Chưa có khoản chi nào — hãy ghi khoản đầu tiên (vd: Hải sản, Grab, vé tham quan) để tự động chia tiền!</p>`;
+    } else if (!transfers.length) {
+      settleEl.innerHTML = `<div class="settlement-row"><span>🎉 Mọi người đã chi đều nhau — không ai cần chuyển thêm!</span></div>`;
+    } else {
+      settleEl.innerHTML = transfers
+        .map(
+          (tr) => `
+        <div class="settlement-row">
+          <span><strong>${escapeHTML(tr.from)}</strong> → chuyển cho <strong>${escapeHTML(tr.to)}</strong></span>
+          <span class="settlement-amount">${formatVND(tr.amount)}</span>
+        </div>
+      `
+        )
+        .join('');
+    }
+  }
+
+  const listEl = document.getElementById('expense-items-list');
+  if (listEl) {
+    if (!items.length) {
+      listEl.innerHTML = `<p class="form-hint">Danh sách khoản chi đang trống.</p>`;
+    } else {
+      listEl.innerHTML = items
+        .map(
+          (it, idx) => `
+        <div class="expense-row">
+          <div>
+            <strong>${escapeHTML(it.title)}</strong>
+            <div class="expense-row-meta">${escapeHTML(it.payer)} đã trả · ${escapeHTML(it.date || '')}</div>
+          </div>
+          <div style="display:flex; align-items:center; gap:8px;">
+            <strong>${formatVND(it.amount)}</strong>
+            <button type="button" class="review-delete-btn" data-del-exp="${idx}">✕</button>
+          </div>
+        </div>
+      `
+        )
+        .join('');
+      listEl.querySelectorAll('[data-del-exp]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.expenses.items.splice(Number(btn.dataset.delExp), 1);
+          saveJSON(STORAGE_KEYS.expenses, state.expenses);
+          renderExpensesToolkit();
+        });
+      });
+    }
+  }
+}
+
+function getDefaultPackingItems() {
+  const dn = weatherCacheData?.danang;
+  const maxRain = Math.max(...(dn?.daily?.precipitation_probability_max || [0]));
+  const maxTemp = Math.max(...(dn?.daily?.temperature_2m_max || [28]));
+  const minTemp = Math.min(...(dn?.daily?.temperature_2m_min || [22]));
+
+  const base = [
+    { id: 'pk-id', text: 'CCCD / Hộ chiếu & Bằng lái xe máy (nếu thuê xe)', done: false, tag: 'Bắt buộc' },
+    { id: 'pk-power', text: 'Sạc dự phòng, cáp sạc điện thoại & túi chống nước', done: false, tag: 'Thiết bị' },
+    { id: 'pk-cash', text: 'Tiền mặt mệnh giá nhỏ (ăn vặt, gửi xe, vé phố cổ)', done: false, tag: 'Chi tiêu' },
+    { id: 'pk-shoes', text: 'Giày thể thao / sandal êm chân (đi bộ Phố Cổ & Bà Nà)', done: false, tag: 'Trang phục' },
+    { id: 'pk-swim', text: 'Đồ bơi & kính râm (Biển Mỹ Khê, An Bàng, Cửa Đại)', done: false, tag: 'Đi biển' },
+    { id: 'pk-temple', text: 'Trang phục lịch sự qua gối (viếng Chùa Linh Ứng, Ngũ Hành Sơn)', done: false, tag: 'Di sản' },
+  ];
+  if (maxRain >= 45) {
+    base.unshift({ id: 'pk-rain', text: 'Ô gấp nhỏ / Áo mưa mỏng & dép chống trượt (dự báo có mưa)', done: false, tag: '🌧️ Theo thời tiết' });
+  }
+  if (maxTemp >= 30) {
+    base.unshift({ id: 'pk-sun', text: 'Kem chống nắng SPF50+, mũ rộng vành & áo khoác chống nắng', done: false, tag: '☀️ Theo thời tiết' });
+  }
+  if (minTemp <= 22) {
+    base.unshift({ id: 'pk-jacket', text: 'Áo khoác gió mỏng (se lạnh buổi tối ven biển & Bà Nà Hills)', done: false, tag: '🧥 Theo thời tiết' });
+  }
+  return base;
+}
+
+function renderPackingToolkit() {
+  if (!Array.isArray(state.packing) || !state.packing.length) {
+    state.packing = getDefaultPackingItems();
+    saveJSON(STORAGE_KEYS.packing, state.packing);
+  }
+  const dn = weatherCacheData?.danang;
+  const noteEl = document.getElementById('packing-weather-note');
+  if (noteEl && dn?.daily) {
+    const maxRain = Math.max(...(dn.daily.precipitation_probability_max || [0]));
+    const tMax = Math.round(Math.max(...(dn.daily.temperature_2m_max || [28])));
+    const tMin = Math.round(Math.min(...(dn.daily.temperature_2m_min || [22])));
+    noteEl.textContent = `Dự báo 5 ngày tới: ${tMin}°C – ${tMax}°C · Khả năng mưa cao nhất ${maxRain}% — danh sách đã tự gợi ý đồ phù hợp!`;
+  }
+
+  const doneCount = state.packing.filter((i) => i.done).length;
+  const total = state.packing.length;
+  const pct = total ? Math.round((doneCount / total) * 100) : 0;
+  const pillEl = document.getElementById('packing-progress-pill');
+  const fillEl = document.getElementById('packing-progress-fill');
+  if (pillEl) pillEl.textContent = `${doneCount} / ${total} món (${pct}%)`;
+  if (fillEl) fillEl.style.width = `${pct}%`;
+
+  const bodyEl = document.getElementById('packing-checklist-body');
+  if (!bodyEl) return;
+  bodyEl.innerHTML = state.packing
+    .map(
+      (item, idx) => `
+    <div class="packing-item ${item.done ? 'is-done' : ''}">
+      <label>
+        <input type="checkbox" data-toggle-pack="${idx}" ${item.done ? 'checked' : ''} />
+        <span>${escapeHTML(item.text)}</span>
+      </label>
+      <div style="display:flex; align-items:center; gap:6px;">
+        ${item.tag ? `<span class="packing-weather-tag">${escapeHTML(item.tag)}</span>` : ''}
+        <button type="button" class="review-delete-btn" data-del-pack="${idx}">✕</button>
+      </div>
+    </div>
+  `
+    )
+    .join('');
+
+  bodyEl.querySelectorAll('[data-toggle-pack]').forEach((cb) => {
+    cb.addEventListener('change', () => {
+      const idx = Number(cb.dataset.togglePack);
+      if (state.packing[idx]) state.packing[idx].done = cb.checked;
+      saveJSON(STORAGE_KEYS.packing, state.packing);
+      renderPackingToolkit();
+    });
+  });
+  bodyEl.querySelectorAll('[data-del-pack]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.packing.splice(Number(btn.dataset.delPack), 1);
+      saveJSON(STORAGE_KEYS.packing, state.packing);
+      renderPackingToolkit();
+    });
+  });
+}
+
+function toggleCheckin(placeId) {
+  const place = getPlaceById(placeId);
+  if (!place) return;
+  const idx = state.checkins.indexOf(placeId);
+  if (idx >= 0) {
+    state.checkins.splice(idx, 1);
+    showToast(`Đã bỏ dấu check-in "${place.name}"`);
+  } else {
+    state.checkins.unshift(placeId);
+    showToast(`🏅 Đã đóng dấu Hộ chiếu tại "${place.name}"!`);
+  }
+  saveJSON(STORAGE_KEYS.checkins, state.checkins);
+  if (state.activeTab === 'journal') renderPersonalSection();
+}
+
+function getPassportBadges() {
+  const checkedPlaces = state.checkins.map(getPlaceById).filter(Boolean);
+  const foodCount = checkedPlaces.filter((p) => p.category === 'dac-san' || p.category === 'hai-san').length;
+  const michelinCount = checkedPlaces.filter(isTrendingPlace).length;
+  const cafeCount = checkedPlaces.filter((p) => p.category === 'cafe').length;
+  const heritageCount = checkedPlaces.filter((p) => p.category === 'tham-quan').length;
+  const beachCount = checkedPlaces.filter((p) => p.category === 'bien-thien-nhien').length;
+  const totalCount = checkedPlaces.length;
+
+  return [
+    { icon: '🍜', title: 'Tín đồ Ẩm thực', desc: 'Check-in 3 quán Đặc sản / Hải sản', cur: foodCount, target: 3 },
+    { icon: '🔥', title: 'Thợ săn Michelin & Hot MXH', desc: 'Check-in 2 quán Michelin / Viral', cur: michelinCount, target: 2 },
+    { icon: '☕', title: 'Cà phê Chill Đà – Hội', desc: 'Check-in 2 quán Cà phê', cur: cafeCount, target: 2 },
+    { icon: '🏮', title: 'Người yêu Di sản', desc: 'Check-in 2 điểm Tham quan / Di sản', cur: heritageCount, target: 2 },
+    { icon: '🌊', title: 'Chạm nhịp Biển xanh', desc: 'Check-in 2 điểm Biển & Thiên nhiên', cur: beachCount, target: 2 },
+    { icon: '🏆', title: 'Thổ địa Đà Nẵng – Hội An', desc: 'Chinh phục 10 địa điểm bất kỳ', cur: totalCount, target: 10 },
+  ];
+}
+
+function renderPassportSection() {
+  const badges = getPassportBadges();
+  const unlockedCount = badges.filter((b) => b.cur >= b.target).length;
+  const totalChecked = state.checkins.length;
+
+  const rankEl = document.getElementById('passport-rank-title');
+  const progEl = document.getElementById('passport-progress-text');
+  if (rankEl) {
+    rankEl.textContent =
+      totalChecked >= 10
+        ? '🏆 Thổ địa Đà Nẵng – Hội An'
+        : totalChecked >= 5
+          ? '🧭 Nhà thám hiểm Miền Trung'
+          : totalChecked >= 1
+            ? '🎒 Du khách Phố & Vị'
+            : '🌱 Tân binh Miền Trung';
+  }
+  if (progEl) {
+    progEl.textContent = `Đã đóng dấu ${totalChecked} địa điểm · Mở khóa ${unlockedCount} / ${badges.length} huy hiệu`;
+  }
+
+  const bGrid = document.getElementById('passport-badges-grid');
+  if (bGrid) {
+    bGrid.innerHTML = badges
+      .map((b) => {
+        const unlocked = b.cur >= b.target;
+        const pct = Math.min(100, Math.round((b.cur / b.target) * 100));
+        return `
+        <div class="badge-card ${unlocked ? 'is-unlocked' : ''}">
+          <div class="badge-card-icon">${b.icon} ${unlocked ? '✅' : ''}</div>
+          <h4>${b.title}</h4>
+          <p>${b.desc} (${Math.min(b.cur, b.target)}/${b.target})</p>
+          <div class="badge-progress-bar"><div style="width:${pct}%"></div></div>
+        </div>
+      `;
+      })
+      .join('');
+  }
+
+  const cGrid = document.getElementById('passport-checkins-grid');
+  const cEmpty = document.getElementById('passport-empty');
+  const checkedPlaces = state.checkins.map(getPlaceById).filter(Boolean);
+  if (cGrid && cEmpty) {
+    if (!checkedPlaces.length) {
+      cGrid.innerHTML = '';
+      cEmpty.classList.remove('hidden');
+    } else {
+      cEmpty.classList.add('hidden');
+      cGrid.innerHTML = checkedPlaces.map(buildPlaceCardHTML).join('');
+      attachCardInteractions(cGrid);
+    }
+  }
+}
+
+function exportPassportAsImage() {
+  const badges = getPassportBadges();
+  const unlocked = badges.filter((b) => b.cur >= b.target);
+  const checkedPlaces = state.checkins.map(getPlaceById).filter(Boolean);
+
+  const canvas = document.createElement('canvas');
+  canvas.width = 1080;
+  canvas.height = 1920;
+  const ctx = canvas.getContext('2d');
+
+  const bg = ctx.createLinearGradient(0, 0, 1080, 1920);
+  bg.addColorStop(0, '#1B1613');
+  bg.addColorStop(0.5, '#2A201A');
+  bg.addColorStop(1, '#16110E');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, 1080, 1920);
+
+  ctx.fillStyle = '#B84228';
+  ctx.beginPath();
+  ctx.roundRect(72, 92, 460, 56, 28);
+  ctx.fill();
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = '700 24px "Be Vietnam Pro", system-ui, sans-serif';
+  ctx.fillText('🏅 HỘ CHIẾU DU LỊCH · PHỐ & VỊ', 102, 128);
+
+  ctx.fillStyle = '#FAF6F0';
+  ctx.font = '700 58px "Playfair Display", Georgia, serif';
+  ctx.fillText('Hành trình Đà Nẵng – Hội An', 72, 230);
+
+  ctx.fillStyle = '#E5B267';
+  ctx.font = '700 32px "Be Vietnam Pro", system-ui, sans-serif';
+  ctx.fillText(`Đã check-in ${checkedPlaces.length} địa điểm · ${unlocked.length}/${badges.length} huy hiệu`, 72, 294);
+
+  // Badges section
+  let y = 370;
+  ctx.fillStyle = '#C8BEB5';
+  ctx.font = '700 24px "Be Vietnam Pro", system-ui, sans-serif';
+  ctx.fillText('BỘ SƯU TẬP HUY HIỆU', 72, y);
+  y += 28;
+
+  badges.forEach((b, idx) => {
+    const col = idx % 2;
+    const row = Math.floor(idx / 2);
+    const x = 72 + col * 480;
+    const by = y + row * 150;
+    const isOk = b.cur >= b.target;
+    ctx.fillStyle = isOk ? 'rgba(217, 119, 6, 0.22)' : 'rgba(255, 255, 255, 0.05)';
+    ctx.strokeStyle = isOk ? 'rgba(229, 178, 103, 0.7)' : 'rgba(255, 255, 255, 0.12)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(x, by, 456, 128, 22);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#FAF6F0';
+    ctx.font = '700 28px "Be Vietnam Pro", system-ui, sans-serif';
+    ctx.fillText(`${b.icon} ${b.title}`, x + 22, by + 54);
+    ctx.fillStyle = isOk ? '#E5B267' : '#A89F96';
+    ctx.font = '600 22px "Be Vietnam Pro", system-ui, sans-serif';
+    ctx.fillText(isOk ? '✅ Đã mở khóa!' : `Tiến độ: ${b.cur}/${b.target}`, x + 22, by + 96);
+  });
+
+  // Checked-in places list
+  let py = y + 485;
+  ctx.fillStyle = '#C8BEB5';
+  ctx.font = '700 24px "Be Vietnam Pro", system-ui, sans-serif';
+  ctx.fillText('DẤU MỘC CHECK-IN NỔI BẬT', 72, py);
+  py += 34;
+
+  const listToDraw = checkedPlaces.slice(0, 6);
+  if (!listToDraw.length) {
+    ctx.fillStyle = '#A89F96';
+    ctx.font = '500 26px "Be Vietnam Pro", system-ui, sans-serif';
+    ctx.fillText('Hãy check-in địa điểm đầu tiên trên Phố & Vị để đóng dấu nhé!', 72, py + 24);
+  } else {
+    listToDraw.forEach((p, idx) => {
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.06)';
+      ctx.beginPath();
+      ctx.roundRect(72, py + idx * 96, 936, 80, 18);
+      ctx.fill();
+      ctx.fillStyle = '#FAF6F0';
+      ctx.font = '700 28px "Be Vietnam Pro", system-ui, sans-serif';
+      const nm = p.name.length > 36 ? p.name.slice(0, 35) + '…' : p.name;
+      ctx.fillText(`📍 ${nm}`, 98, py + idx * 96 + 50);
+      ctx.fillStyle = '#E5B267';
+      ctx.font = '600 22px "Be Vietnam Pro", system-ui, sans-serif';
+      ctx.fillText(`★ ${getPlaceStats(p).rating}`, 900, py + idx * 96 + 50);
+    });
+  }
+
+  // Footer
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+  ctx.beginPath();
+  ctx.roundRect(72, 1730, 936, 118, 24);
+  ctx.fill();
+  ctx.fillStyle = '#FAF6F0';
+  ctx.font = '700 28px "Be Vietnam Pro", system-ui, sans-serif';
+  ctx.fillText('Mở Hộ chiếu Du lịch Đà Nẵng – Hội An miễn phí tại:', 108, 1782);
+  ctx.fillStyle = '#E5B267';
+  ctx.font = '700 34px "Be Vietnam Pro", system-ui, sans-serif';
+  ctx.fillText('phovavi.pages.dev', 108, 1828);
+
+  const link = document.createElement('a');
+  link.href = canvas.toDataURL('image/png');
+  link.download = 'ho-chieu-pho-va-vi.png';
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  showToast('🏅 Đã lưu ảnh Hộ chiếu Du lịch "ho-chieu-pho-va-vi.png" — đăng Story khoe ngay!');
 }
 
 function initHeroSlideshow() {
@@ -4818,6 +5265,82 @@ function init() {
     state.mapRouteDay = state.activeDayIndex;
     switchTab('map');
   });
+
+  // V39: Planner subtabs (Schedule / Split Bill / Packing & Transport) + Passport export
+  document.querySelectorAll('[data-planner-subtab]').forEach((btn) => {
+    btn.addEventListener('click', () => switchPlannerSubtab(btn.dataset.plannerSubtab));
+  });
+
+  document.getElementById('expense-add-member-form')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const inp = document.getElementById('expense-new-member');
+    const name = inp?.value.trim();
+    if (!name) return;
+    if (!state.expenses.members.includes(name)) {
+      state.expenses.members.push(name);
+      saveJSON(STORAGE_KEYS.expenses, state.expenses);
+      renderExpensesToolkit();
+    }
+    if (inp) inp.value = '';
+  });
+
+  document.getElementById('expense-add-form')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const title = document.getElementById('exp-title')?.value.trim();
+    const amount = Number(document.getElementById('exp-amount')?.value || 0);
+    const payer = document.getElementById('exp-payer')?.value || state.expenses.members[0] || 'Bạn';
+    if (!title || amount <= 0) return;
+    const now = new Date();
+    const dStr = `${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}`;
+    state.expenses.items.unshift({ id: 'exp-' + Date.now(), title, amount, payer, date: dStr });
+    saveJSON(STORAGE_KEYS.expenses, state.expenses);
+    e.target.reset();
+    renderExpensesToolkit();
+    showToast(`💸 Đã ghi khoản chi "${title}" (${formatVND(amount)})`);
+  });
+
+  document.getElementById('expense-copy-btn')?.addEventListener('click', async () => {
+    const { members, items } = state.expenses;
+    const { totalSpent, perPerson, transfers } = computeSettlements(members, items);
+    const lines = [
+      '💸 BẢNG CHIA TIỀN CHUYẾN ĐI ĐÀ NẴNG – HỘI AN (Phố & Vị)',
+      `Tổng chi: ${formatVND(totalSpent)} · Bình quân: ${formatVND(perPerson)}/người (${members.length} người)`,
+      '',
+      '📋 KẾT QUẢ CHIA TIỀN:',
+      ...(transfers.length
+        ? transfers.map((t) => `- ${t.from} → chuyển ${t.to}: ${formatVND(t.amount)}`)
+        : ['- Mọi người đã chi đều nhau!']),
+      '',
+      'Tạo miễn phí tại: https://phovavi.pages.dev',
+    ];
+    try {
+      await navigator.clipboard.writeText(lines.join('\n'));
+      showToast('📋 Đã sao chép bảng chia tiền — dán thẳng vào nhóm Zalo nhé!');
+    } catch {
+      showToast('Không thể tự sao chép — hãy chụp màn hình gửi nhóm nhé!');
+    }
+  });
+
+  document.getElementById('expense-clear-btn')?.addEventListener('click', () => {
+    state.expenses.items = [];
+    saveJSON(STORAGE_KEYS.expenses, state.expenses);
+    renderExpensesToolkit();
+    showToast('Đã xóa danh sách khoản chi.');
+  });
+
+  document.getElementById('packing-add-form')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const inp = document.getElementById('packing-new-item');
+    const txt = inp?.value.trim();
+    if (!txt) return;
+    if (!Array.isArray(state.packing)) state.packing = getDefaultPackingItems();
+    state.packing.unshift({ id: 'pk-' + Date.now(), text: txt, done: false, tag: 'Cá nhân' });
+    saveJSON(STORAGE_KEYS.packing, state.packing);
+    if (inp) inp.value = '';
+    renderPackingToolkit();
+  });
+
+  document.getElementById('passport-export-btn')?.addEventListener('click', exportPassportAsImage);
 
   document.getElementById('close-events-modal')?.addEventListener('click', closeEventsModal);
   document.getElementById('events-modal')?.addEventListener('click', (e) => {

@@ -3869,3 +3869,302 @@ body.dark-theme .leaflet-popup-tip {
   border-color: var(--primary);
   color: #fff;
 }
+
+/* ==================== V39: SPLIT BILL, SMART PACKING & TRAVEL PASSPORT ==================== */
+.planner-subtabs {
+  margin-bottom: 18px;
+}
+
+.toolkit-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.toolkit-card {
+  padding: 20px;
+}
+
+.toolkit-card h3 {
+  margin: 0 0 6px;
+  font-size: 1.06rem;
+}
+
+.toolkit-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.toolkit-divider {
+  border: none;
+  border-top: 1px solid var(--border);
+  margin: 16px 0;
+}
+
+.inline-add-form {
+  display: flex;
+  gap: 8px;
+}
+
+.inline-add-form input {
+  flex: 1;
+  min-width: 0;
+}
+
+.member-chips {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.member-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.member-chip button {
+  border: none;
+  background: none;
+  color: var(--ink-muted);
+  cursor: pointer;
+  font-size: 0.9rem;
+  padding: 0 2px;
+  line-height: 1;
+}
+
+.expense-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.settlement-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgba(14, 116, 144, 0.12), rgba(184, 66, 40, 0.08));
+  border: 1px solid var(--border);
+}
+
+.settlement-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.86rem;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.settlement-amount {
+  font-weight: 700;
+  color: var(--primary);
+  white-space: nowrap;
+}
+
+.expense-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 340px;
+  overflow-y: auto;
+}
+
+.expense-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  font-size: 0.84rem;
+}
+
+.expense-row-meta {
+  font-size: 0.76rem;
+  color: var(--ink-muted);
+}
+
+.packing-progress-track {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  overflow: hidden;
+  margin-bottom: 10px;
+}
+
+.packing-progress-fill {
+  height: 100%;
+  background: var(--teal);
+  transition: width 0.25s ease;
+}
+
+.packing-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  max-height: 440px;
+  overflow-y: auto;
+}
+
+.packing-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  font-size: 0.85rem;
+}
+
+.packing-item label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  cursor: pointer;
+}
+
+.packing-item.is-done label span {
+  text-decoration: line-through;
+  color: var(--ink-muted);
+}
+
+.packing-weather-tag {
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(14, 116, 144, 0.16);
+  color: var(--teal);
+  white-space: nowrap;
+}
+
+.transport-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.transport-item {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  font-size: 0.84rem;
+  line-height: 1.5;
+}
+
+.transport-item strong {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--ink);
+}
+
+.transport-item p {
+  margin: 0;
+  color: var(--ink-muted);
+}
+
+.passport-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 20px 22px;
+  background: linear-gradient(135deg, rgba(184, 66, 40, 0.14), rgba(217, 119, 6, 0.1));
+}
+
+.passport-hero h3 {
+  margin: 4px 0;
+  font-size: 1.35rem;
+}
+
+.badges-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+}
+
+.badge-card {
+  padding: 14px;
+  border-radius: 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  opacity: 0.72;
+  transition: transform 0.15s ease, border-color 0.15s ease;
+}
+
+.badge-card.is-unlocked {
+  opacity: 1;
+  border-color: rgba(217, 119, 6, 0.55);
+  background: linear-gradient(135deg, rgba(217, 119, 6, 0.12), rgba(184, 66, 40, 0.06));
+}
+
+.badge-card-icon {
+  font-size: 1.7rem;
+  line-height: 1;
+  margin-bottom: 6px;
+}
+
+.badge-card h4 {
+  margin: 0 0 3px;
+  font-size: 0.92rem;
+  color: var(--ink);
+}
+
+.badge-card p {
+  margin: 0 0 8px;
+  font-size: 0.76rem;
+  color: var(--ink-muted);
+}
+
+.badge-progress-bar {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--border);
+  overflow: hidden;
+}
+
+.badge-progress-bar > div {
+  height: 100%;
+  background: #f59e0b;
+}
+
+@media (max-width: 900px) {
+  .toolkit-grid {
+    grid-template-columns: 1fr;
+  }
+  .badges-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 540px) {
+  .badges-grid {
+    grid-template-columns: 1fr;
+  }
+}

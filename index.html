@@ -31,7 +31,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Playfair+Display:ital,wght@0,600;0,700;1,600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
-  <link rel="stylesheet" href="styles.css?v=38" />
+  <link rel="stylesheet" href="styles.css?v=39" />
 </head>
 <body>
   <!-- Top Navigation -->
@@ -294,6 +294,14 @@
           </div>
         </div>
 
+        <!-- Planner Sub-tabs (Schedule / Split Bill / Packing & Transport) -->
+        <div class="subtab-segmented planner-subtabs" id="planner-subtabs" role="tablist">
+          <button type="button" class="subtab-btn active" data-planner-subtab="schedule">🗓️ Lịch trình</button>
+          <button type="button" class="subtab-btn" data-planner-subtab="expenses">💸 Chia tiền nhóm</button>
+          <button type="button" class="subtab-btn" data-planner-subtab="packing">🧳 Hành lý &amp; Di chuyển</button>
+        </div>
+
+        <div id="planner-subview-schedule" class="subview active">
         <!-- Shared Link Banner (shown when opened from a ?trip=... link) -->
         <div class="shared-trip-banner hidden" id="shared-trip-banner">
           <span id="shared-trip-banner-text">Bạn đang xem một lịch trình được chia sẻ qua đường link.</span>
@@ -421,6 +429,117 @@
 
           <div class="timeline-list" id="planner-timeline"></div>
         </div>
+        </div>
+
+        <!-- Planner Subview B: Group Expense Splitter (Split Bill) -->
+        <div id="planner-subview-expenses" class="subview">
+          <div class="toolkit-grid">
+            <div class="card-surface toolkit-card">
+              <div class="toolkit-card-head">
+                <div>
+                  <h3>👥 Thành viên nhóm đi chung</h3>
+                  <p class="form-hint">Thêm tên các thành viên để tự động chia tiền ăn uống, vé &amp; di chuyển.</p>
+                </div>
+              </div>
+              <div class="member-chips" id="expense-members-list"></div>
+              <form id="expense-add-member-form" class="inline-add-form">
+                <input type="text" id="expense-new-member" placeholder="Thêm tên thành viên (vd: Nam, Linh)..." required />
+                <button type="submit" class="btn btn-outline btn-sm">+ Thêm người</button>
+              </form>
+
+              <hr class="toolkit-divider" />
+
+              <h3>💸 Ghi khoản chi mới</h3>
+              <form id="expense-add-form" class="expense-form">
+                <div class="form-row-2">
+                  <div class="form-group">
+                    <label for="exp-title">Tên khoản chi *</label>
+                    <input type="text" id="exp-title" required placeholder="Vd: Hải sản Bé Mặn, Grab đi Hội An..." />
+                  </div>
+                  <div class="form-group">
+                    <label for="exp-amount">Số tiền (VNĐ) *</label>
+                    <input type="number" id="exp-amount" min="1000" step="1000" required placeholder="Vd: 850000" inputmode="numeric" />
+                  </div>
+                </div>
+                <div class="form-row-2">
+                  <div class="form-group">
+                    <label for="exp-payer">Người trả tiền</label>
+                    <select id="exp-payer" class="select-input full-width"></select>
+                  </div>
+                  <div class="form-group">
+                    <label for="exp-split-mode">Chia tiền cho</label>
+                    <select id="exp-split-mode" class="select-input full-width">
+                      <option value="all">Chia đều cả nhóm</option>
+                    </select>
+                  </div>
+                </div>
+                <button type="submit" class="btn btn-primary btn-sm">+ Lưu khoản chi</button>
+              </form>
+            </div>
+
+            <div class="card-surface toolkit-card">
+              <div class="toolkit-card-head">
+                <div>
+                  <h3>📊 Tổng kết &amp; Chia tiền tối ưu</h3>
+                  <p class="form-hint" id="expense-summary-line">Tổng chi: 0đ · Bình quân 0đ / người</p>
+                </div>
+                <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                  <button type="button" class="btn btn-teal btn-sm" id="expense-copy-btn">📋 Copy gửi Zalo</button>
+                  <button type="button" class="btn btn-danger-outline btn-sm" id="expense-clear-btn">Xóa hết</button>
+                </div>
+              </div>
+
+              <div class="settlement-box" id="expense-settlements"></div>
+
+              <h4 style="margin:16px 0 8px; font-size:0.92rem;">Danh sách các khoản đã chi</h4>
+              <div class="expense-list" id="expense-items-list"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Planner Subview C: Smart Packing Checklist & Transport Guide -->
+        <div id="planner-subview-packing" class="subview">
+          <div class="toolkit-grid">
+            <div class="card-surface toolkit-card">
+              <div class="toolkit-card-head">
+                <div>
+                  <h3>🧳 Checklist hành lý theo thời tiết</h3>
+                  <p class="form-hint" id="packing-weather-note">Tự động gợi ý đồ cần mang theo dự báo thời tiết 5 ngày Đà Nẵng – Hội An.</p>
+                </div>
+                <span class="badge-pill" id="packing-progress-pill">0 / 0 món</span>
+              </div>
+              <div class="packing-progress-track"><div class="packing-progress-fill" id="packing-progress-fill" style="width:0%"></div></div>
+              <form id="packing-add-form" class="inline-add-form" style="margin:12px 0;">
+                <input type="text" id="packing-new-item" placeholder="Thêm đồ cá nhân cần mang (vd: Sạc dự phòng, thuốc say xe)..." required />
+                <button type="submit" class="btn btn-primary btn-sm">+ Thêm</button>
+              </form>
+              <div id="packing-checklist-body" class="packing-list"></div>
+            </div>
+
+            <div class="card-surface toolkit-card">
+              <h3>🛵 Cẩm nang di chuyển &amp; Hotline Đà Nẵng – Hội An</h3>
+              <p class="form-hint" style="margin-bottom:12px;">Mức giá tham khảo giúp bạn đi lại chủ động, không lo bị chặt chém.</p>
+              <div class="transport-cards">
+                <div class="transport-item">
+                  <strong>✈️ Sân bay Đà Nẵng ↔ Trung tâm / Biển Mỹ Khê</strong>
+                  <p>Grab / Taxi 4 chỗ: <strong>70.000đ – 120.000đ</strong> (10–15 phút). Nên đặt qua app Grab/Xanh SM ngay tại làn đón khách tầng trệt.</p>
+                </div>
+                <div class="transport-item">
+                  <strong>🚗 Đà Nẵng ↔ Phố cổ Hội An (~30 km)</strong>
+                  <p>• Grab / Xe riêng 4 chỗ: <strong>320.000đ – 400.000đ / chiều</strong> (~45 phút).<br/>• Xe ghép tiện chuyến: <strong>100.000đ – 130.000đ / người</strong>.<br/>• Xe buýt tuyến <strong>LK02 (ĐN – Hội An)</strong>: chỉ ~35.000đ/lượt, chạy từ 05:45 – 18:00.</p>
+                </div>
+                <div class="transport-item">
+                  <strong>🛵 Thuê xe máy tự lái</strong>
+                  <p>Xe số: <strong>100.000đ – 120.000đ/ngày</strong> · Xe ga: <strong>130.000đ – 160.000đ/ngày</strong>. Lưu ý đi Bán đảo Sơn Trà (Đỉnh Bàn Cờ) chỉ nên đi <strong>xe số</strong> để an toàn khi xuống dốc.</p>
+                </div>
+                <div class="transport-item">
+                  <strong>📞 Đường dây nóng hỗ trợ du khách</strong>
+                  <p>• Trung tâm Hỗ trợ Du khách Đà Nẵng: <strong>0236 3550 111</strong><br/>• Trung tâm Văn hóa – Du lịch Hội An: <strong>0235 3861 327</strong><br/>• Cấp cứu: <strong>115</strong> · Công an: <strong>113</strong></p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -435,6 +554,7 @@
           <div class="subtab-segmented" id="personal-subtabs">
             <button class="subtab-btn active" data-subtab="favorites">Địa điểm đã lưu (<span id="fav-count-inline">0</span>)</button>
             <button class="subtab-btn" data-subtab="diary">Nhật ký trải nghiệm (<span id="diary-count-inline">0</span>)</button>
+            <button class="subtab-btn" data-subtab="passport">🏅 Hộ chiếu (<span id="checkin-count-inline">0</span>)</button>
           </div>
         </div>
 
@@ -512,6 +632,29 @@
             <div class="diary-feed">
               <div class="diary-list" id="journal-list"></div>
             </div>
+          </div>
+        </div>
+
+        <!-- Subtab C: Travel Passport & Check-in Badges -->
+        <div id="subview-passport" class="subview">
+          <div class="passport-hero card-surface">
+            <div>
+              <div class="section-eyebrow">Hộ chiếu Du lịch Phố &amp; Vị</div>
+              <h3 id="passport-rank-title">🌱 Tân binh Miền Trung</h3>
+              <p class="form-hint" id="passport-progress-text">Đã check-in 0 địa điểm · Chạm nút "📍 Check-in" trong trang Chi tiết mỗi quán để đóng dấu hộ chiếu!</p>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm" id="passport-export-btn">📸 Xuất ảnh Hộ chiếu (Story)</button>
+          </div>
+
+          <h3 style="margin:20px 0 12px; font-size:1.05rem;">🏆 Bộ sưu tập Huy hiệu (6 thử thách)</h3>
+          <div class="badges-grid" id="passport-badges-grid"></div>
+
+          <h3 style="margin:22px 0 12px; font-size:1.05rem;">📍 Các điểm bạn đã đóng dấu check-in</h3>
+          <div class="places-grid" id="passport-checkins-grid"></div>
+          <div class="empty-state hidden" id="passport-empty">
+            <h3>Chưa có dấu mộc check-in nào</h3>
+            <p>Mỗi khi ghé ăn một quán ngon hoặc tham quan địa danh, hãy bấm nút <strong>📍 Check-in (Đã ghé)</strong> để lưu dấu và mở khóa huy hiệu nhé!</p>
+            <button type="button" class="btn btn-primary" data-jump-tab="explore">Khám phá địa điểm ngay</button>
           </div>
         </div>
       </div>
@@ -999,6 +1142,6 @@
   </nav>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-  <script type="module" src="app.js?v=38"></script>
+  <script type="module" src="app.js?v=39"></script>
 </body>
 </html>
