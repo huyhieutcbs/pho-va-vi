@@ -3771,6 +3771,34 @@ body.dark-theme .leaflet-popup-tip {
   font-weight: 600;
 }
 
+.event-traffic-box {
+  margin-top: 9px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: rgba(220, 38, 38, 0.09);
+  border: 1px solid rgba(220, 38, 38, 0.28);
+  font-size: 0.78rem;
+  line-height: 1.48;
+  color: var(--ink);
+}
+
+.event-traffic-box strong {
+  display: block;
+  color: #dc2626;
+  margin-bottom: 2px;
+  font-size: 0.76rem;
+  letter-spacing: 0.02em;
+}
+
+body.dark-theme .event-traffic-box {
+  background: rgba(239, 68, 68, 0.12);
+  border-color: rgba(239, 68, 68, 0.34);
+}
+
+body.dark-theme .event-traffic-box strong {
+  color: #fca5a5;
+}
+
 .admin-events-box {
   margin-bottom: 14px;
   padding: 12px 14px;

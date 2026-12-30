@@ -1,4 +1,4 @@
-import { AREAS, CATEGORIES, DEFAULT_JOURNAL, DEFAULT_TRIP, PLACES, TIME_SLOTS, TRIP_TEMPLATES } from './data.js?v=43';
+import { AREAS, CATEGORIES, DEFAULT_JOURNAL, DEFAULT_TRIP, PLACES, TIME_SLOTS, TRIP_TEMPLATES } from './data.js?v=44';
 import {
   AREA_LABELS_EN,
   CATEGORY_LABELS_EN,
@@ -6,7 +6,7 @@ import {
   TEMPLATE_EN,
   TIME_SLOT_LABELS_EN,
   UI_STRINGS,
-} from './i18n.js?v=43';
+} from './i18n.js?v=44';
 import {
   ADMIN_PIN,
   clearRuntimeSupabaseConfig,
@@ -26,7 +26,7 @@ import {
   sbUpsertPlace,
   SUPABASE_SCHEMA_SQL,
   testSupabaseConnection,
-} from './supabase-config.js?v=43';
+} from './supabase-config.js?v=44';
 
 const STORAGE_KEYS = {
   favorites: 'phovavi_favorites_v1',
@@ -323,6 +323,7 @@ function getActiveCloudEvents() {
       const tags = Array.isArray(p.tags) ? p.tags : [];
       const badgeTag = tags.find((t) => String(t).startsWith('badge:'));
       const endTag = tags.find((t) => String(t).startsWith('end:'));
+      const trafficTag = tags.find((t) => String(t).startsWith('traffic:'));
       const endDate = endTag ? String(endTag).slice(4) : '2099-12-31';
       return {
         id: p.id,
@@ -331,6 +332,7 @@ function getActiveCloudEvents() {
         when: p.openHours || '',
         location: p.address || p.areaLabel || 'Đà Nẵng – Hội An',
         desc: p.description || p.subtitle || '',
+        trafficNote: trafficTag ? String(trafficTag).slice(8) : '',
         endDate,
         isCloud: true,
         highlight: true,
@@ -3578,7 +3580,8 @@ function getSmartUpcomingEvents() {
       title: `Lễ hội Đón Năm Mới & Countdown ${nextYear} Đà Nẵng – Hội An`,
       when: `31/12/${year} · 20:00 – 00:30`,
       location: 'Quảng trường 2/9 & Công viên Biển Đông (ĐN) · Vườn tượng An Hội (Hội An)',
-      desc: 'Đại nhạc hội đếm ngược ngoài trời, trình diễn ánh sáng và không khí lễ hội rực rỡ hai bên bờ sông Hàn & Phố cổ Hội An. Nên gửi xe từ xa trước 19:30.',
+      desc: 'Đại nhạc hội đếm ngược ngoài trời, trình diễn ánh sáng và không khí lễ hội rực rỡ hai bên bờ sông Hàn & Phố cổ Hội An.',
+      trafficNote: 'Cấm/hạn chế xe (18:00 – 01:00): Đường 2 Tháng 9 (khu Quảng trường 2/9), Bạch Đằng (Cầu Rồng – Cầu Sông Hàn), Trần Hưng Đạo, Võ Nguyên Giáp (Công viên Biển Đông) & toàn khu Phố Cổ Hội An. Nên gửi xe từ xa trước 19:30.',
       highlight: daysToNYE <= 1,
       daysAway: daysToNYE,
       priority: 1,
@@ -3592,6 +3595,7 @@ function getSmartUpcomingEvents() {
         when: `20/12 – 02/01/${nextYear}`,
         location: 'Công viên bờ Đông & bờ Tây Cầu Rồng · Đường Bạch Đằng',
         desc: 'Cây thông ánh sáng khổng lồ, chợ phiên Giáng sinh – ẩm thực đường phố và các tiết mục biểu diễn nghệ thuật mỗi tối.',
+        trafficNote: 'Phân luồng giờ cao điểm (18:30 – 22:30): Hạn chế ô tô trên đường Bạch Đằng (đoạn chân Cầu Rồng) và Trần Hưng Đạo bờ Đông.',
         highlight: xmasDays === 0,
         daysAway: xmasDays,
         priority: 1,
@@ -3621,6 +3625,7 @@ function getSmartUpcomingEvents() {
       when: `Âm lịch ${lunar.day}/${lunar.month} · Xuyên Tết`,
       location: 'Đường hoa Bạch Đằng (Đà Nẵng) & Phố cổ Hội An',
       desc: 'Check-in đường hoa rực rỡ ven sông Hàn, xem bắn pháo hoa Giao thừa và du xuân thả hoa đăng tại Hội An.',
+      trafficNote: 'Cấm xe tuyến phố đi bộ đường hoa Bạch Đằng, cầu Nguyễn Văn Trỗi & hạn chế ô tô quanh Trần Phú – Trần Hưng Đạo tối Giao thừa.',
       highlight: true,
       daysAway: 0,
       priority: 1,
@@ -3637,6 +3642,7 @@ function getSmartUpcomingEvents() {
       when: daysToSat === 0 ? 'Tối nay · 20:00' : 'Các tối Thứ 7 hàng tuần · 20:00',
       location: 'Sông Hàn (khu vực Cảng Sông Hàn – đường Trần Hưng Đạo)',
       desc: 'Các đội pháo hoa quốc tế tranh tài trên bầu trời sông Hàn — nên đặt bàn rooftop hoặc đến bờ sông trước 19:00.',
+      trafficNote: 'Cấm xe (16:00 – 23:00 các tối Thứ 7 thi đấu): Bạch Đằng, Trần Hưng Đạo, Như Nguyệt, Lê Duẩn (gần Cầu Sông Hàn) và cấm xe qua Cầu Sông Hàn từ 18:00.',
       highlight: daysToSat <= 1,
       daysAway: daysToSat,
       priority: 1,
@@ -3655,6 +3661,7 @@ function getSmartUpcomingEvents() {
         when: `${checkD.getDate()}/${checkD.getMonth() + 1} · 18:00 – 22:00`,
         location: 'Phố cổ Hội An & Sông Hoài',
         desc: 'Toàn khu phố cổ tắt đèn điện, chỉ thắp đèn lồng thủ công và thả hoa đăng rực rỡ trên sông Hoài.',
+        trafficNote: 'Cấm toàn bộ xe máy & ô tô (17:00 – 22:00): Nguyễn Thái Học, Bạch Đằng, Trần Phú, Lê Lợi, Nguyễn Thị Minh Khai. Gửi xe tại bãi Phan Chu Trinh hoặc Hai Bà Trưng.',
         highlight: offset === 0,
         daysAway: offset,
         priority: 2,
@@ -3673,6 +3680,7 @@ function getSmartUpcomingEvents() {
     when: isDragonNight ? 'Tối nay · 21:00 (đến sớm 20:30)' : 'Thứ 6, Thứ 7, Chủ Nhật · 21:00',
     location: 'Đầu Cầu Rồng (bờ Đông đường Trần Hưng Đạo, Đà Nẵng)',
     desc: 'Rồng phun 2 lượt lửa (9 lần/lượt) và 3 lượt nước. Góc xem đẹp nhất là công viên bờ Đông hoặc du thuyền sông Hàn.',
+    trafficNote: 'Tạm cấm toàn bộ xe qua mặt Cầu Rồng từ 20:45 – 21:20 (T6, T7, CN). Đường Trần Hưng Đạo & Bạch Đằng sát chân cầu đông cục bộ — đi hướng Cầu Sông Hàn hoặc Cầu Trần Thị Lý nếu cần qua sông.',
     highlight: isDragonNight,
     daysAway: daysToDragon,
     priority: 2,
@@ -3687,6 +3695,7 @@ function getSmartUpcomingEvents() {
     when: isHanBridgeNight ? 'Tối nay · 23:00 · Hội An lên đèn 18:00' : 'Cầu Sông Hàn quay 23:00 T7–CN · Hội An lên đèn 18:00 mỗi tối',
     location: 'Cầu Sông Hàn (Đà Nẵng) & Sông Hoài (Hội An)',
     desc: 'Trải nghiệm ngắm cây cầu quay duy nhất tại Việt Nam về đêm và dạo thuyền đèn hoa đăng tại Phố cổ Hội An.',
+    trafficNote: 'Cấm toàn bộ phương tiện qua Cầu Sông Hàn từ 22:45 – 00:00 tối Thứ 7 & Chủ Nhật. Lưu thông thay thế qua Cầu Rồng hoặc Cầu Thuận Phước.',
     highlight: isHanBridgeNight,
     daysAway: daysToHanBridge,
     priority: 3,
@@ -3714,6 +3723,11 @@ function openEventsModal() {
         <h4>${escapeHTML(ev.title)}</h4>
         <p>${escapeHTML(ev.desc)}</p>
         <div class="event-card-loc">📍 ${escapeHTML(ev.location)}</div>
+        ${
+          ev.trafficNote
+            ? `<div class="event-traffic-box"><strong>🚧 Lưu ý cấm đường &amp; gửi xe</strong>${escapeHTML(ev.trafficNote)}</div>`
+            : ''
+        }
       </div>
     `
     )
@@ -5389,6 +5403,7 @@ function init() {
     const location = document.getElementById('ev-location')?.value.trim() || 'Đà Nẵng – Hội An';
     const endDate = document.getElementById('ev-end-date')?.value || '2099-12-31';
     const desc = document.getElementById('ev-desc')?.value.trim();
+    const trafficNote = document.getElementById('ev-traffic')?.value.trim() || '';
     const badge = document.getElementById('ev-badge')?.value || '🎆 SỰ KIỆN LỚN';
     if (!title || !when || !desc) return;
 
@@ -5416,7 +5431,7 @@ function init() {
       address: location,
       coords: [16.061, 108.227],
       image: 'images/cau-rong.jpg',
-      tags: [EVENT_TAG, `badge:${badge}`, `end:${endDate}`],
+      tags: [EVENT_TAG, `badge:${badge}`, `end:${endDate}`, ...(trafficNote ? [`traffic:${trafficNote}`] : [])],
       mustTry: [],
       localTip: '',
       description: desc,
