@@ -31,7 +31,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Playfair+Display:ital,wght@0,600;0,700;1,600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
-  <link rel="stylesheet" href="styles.css?v=44" />
+  <link rel="stylesheet" href="styles.css?v=46" />
 </head>
 <body>
   <!-- Top Navigation -->
@@ -101,70 +101,50 @@
   <main class="main-wrap no-print">
     <!-- ==================== VIEW 1: EXPLORE ==================== -->
     <section id="view-explore" class="view-section active">
-      <!-- Editorial Hero -->
-      <div class="hero">
-        <div class="hero-media">
-          <div class="hero-slideshow" id="hero-slideshow" aria-hidden="true">
-            <img id="hero-img" class="hero-slide is-active" data-caption="Cầu Vàng – Bà Nà Hills" src="images/ba-na-golden-bridge.jpg?v=17" alt="Cầu Vàng Bà Nà Hills Đà Nẵng" />
-            <img class="hero-slide" data-caption="Phố Cổ Hội An &amp; Sông Hoài" src="images/hero-hoian.jpg?v=17" alt="Phố cổ Hội An rực rỡ đèn lồng bên sông Hoài" />
-            <img class="hero-slide" data-caption="Cầu Rồng – Sông Hàn Đà Nẵng" src="images/cau-rong.jpg?v=17" alt="Cầu Rồng Đà Nẵng về đêm" />
-            <img class="hero-slide" data-caption="Bãi Biển Mỹ Khê Đà Nẵng" src="images/my-khe-beach.jpg?v=17" alt="Bãi biển Mỹ Khê Đà Nẵng" />
-            <img class="hero-slide" data-caption="Chùa Linh Ứng – Bán Đảo Sơn Trà" src="https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6f/Ch%C3%B9a_Linh_%E1%BB%A8ng%2C_S%C6%A1n_Tr%C3%A0%2C_%C4%90%C3%A0_N%E1%BA%B5ng_3.jpeg/960px-Ch%C3%B9a_Linh_%E1%BB%A8ng%2C_S%C6%A1n_Tr%C3%A0%2C_%C4%90%C3%A0_N%E1%BA%B5ng_3.jpeg" alt="Chùa Linh Ứng Bãi Bụt Sơn Trà" />
-            <img class="hero-slide" data-caption="Ngũ Hành Sơn &amp; Động Huyền Không" src="https://commons.wikimedia.org/wiki/Special:FilePath/Sunlight_Huyen_Khong_Cave.jpg?width=900" alt="Ngũ Hành Sơn và Động Huyền Không" />
-            <img class="hero-slide" data-caption="Đèo Hải Vân &amp; Vịnh Lăng Cô" src="https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c9/L%C4%83ng_C%C3%B4%2C_H%E1%BA%A3i_V%C3%A2n_Pass%2C_2020-01_CN-01.jpg/960px-L%C4%83ng_C%C3%B4%2C_H%E1%BA%A3i_V%C3%A2n_Pass%2C_2020-01_CN-01.jpg" alt="Đèo Hải Vân và vịnh Lăng Cô" />
-            <img class="hero-slide" data-caption="Đỉnh Bàn Cờ – Bán Đảo Sơn Trà" src="images/dinh-ban-co.jpg?v=33" alt="Đỉnh Bàn Cờ bán đảo Sơn Trà Đà Nẵng" />
-          </div>
-          <div class="hero-overlay"></div>
-          <button type="button" class="hero-slide-badge" id="hero-slide-badge" title="Chạm để xem địa danh tiếp theo">
-            📍 <span id="hero-slide-caption">Cầu Vàng – Bà Nà Hills</span>
-            <small id="hero-slide-counter">1/8</small>
-          </button>
-        </div>
-        <div class="container hero-content">
-          <div class="hero-eyebrow">Cẩm nang bản địa · Miền Trung 2026</div>
-          <h1>Chạm nhịp biển xanh Đà Thành,<br /><em>say hương vị phố cổ Hội An</em></h1>
-          <p class="hero-lead">
-            Tuyển chọn quán ngon chuẩn vị người bản xứ, điểm đến di sản, bản đồ chỉ đường tương tác và công cụ lập &amp; xuất lịch trình ăn chơi trọn vẹn từng khung giờ.
-          </p>
-          <div class="hero-actions">
-            <button class="btn btn-primary" id="hero-cta-explore">Khám phá 16 địa điểm</button>
-            <button class="btn btn-glass" id="hero-cta-planner">Xem 3 mẫu lịch trình</button>
-            <button class="btn btn-glass" id="hero-cta-contribute">+ Đóng góp quán ngon</button>
-          </div>
-          <div class="hero-stats">
-            <div class="hero-stat">
-              <strong id="stat-places">16</strong>
-              <span>Địa điểm tuyển chọn</span>
+      <!-- Airbnb x Michelin Discovery Header -->
+      <div class="discover-header">
+        <div class="container">
+          <div class="discover-search-row">
+            <div class="airbnb-search-bar">
+              <div class="search-box">
+                <svg class="search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7.5"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                <input type="text" id="search-input" placeholder="Tìm món ăn, quán ruột, địa điểm (vd: mì Quảng, hải sản, Hội An...)" autocomplete="off" />
+                <button class="search-clear hidden" id="search-clear" title="Xóa tìm kiếm" aria-label="Xóa tìm kiếm">&times;</button>
+                <div class="search-suggestions hidden" id="search-suggestions" role="listbox" aria-label="Gợi ý tìm kiếm"></div>
+              </div>
+              <span class="search-divider" aria-hidden="true"></span>
+              <div class="area-segmented" id="area-filter" role="group" aria-label="Lọc khu vực"></div>
             </div>
-            <div class="hero-stat">
-              <strong id="stat-reviews">0</strong>
-              <span>Đánh giá thực tế</span>
-            </div>
-            <div class="hero-stat">
-              <strong>3 mẫu</strong>
-              <span>Lịch trình 1N · 2N · 3N</span>
+          </div>
+
+          <div class="category-rail-bar">
+            <div class="category-rail" id="category-filter" role="group" aria-label="Lọc danh mục"></div>
+            <div class="rail-actions">
+              <button type="button" class="rail-action-btn" id="toggle-filter-drawer-btn" aria-expanded="false" aria-controls="filter-drawer-panel">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="7" y1="12" x2="17" y2="12"/><line x1="10" y1="18" x2="14" y2="18"/></svg>
+                <span>Bộ lọc</span>
+                <span class="filter-count-dot hidden" id="active-filter-badge">0</span>
+              </button>
+              <button type="button" class="rail-action-btn rail-action-accent" id="random-pick-btn" title="Gợi ý ngẫu nhiên quán ngon hôm nay">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
+                <span class="hide-xs">Ăn gì hôm nay?</span>
+              </button>
             </div>
           </div>
         </div>
       </div>
 
-      <!-- Filter & Search Bar -->
+      <!-- Main Explore Content -->
       <div class="container explore-body" id="explore-list-anchor">
-        <!-- Smart Live Event Notice Bar -->
-        <div class="event-notice-bar hidden" id="event-notice-bar" role="status" aria-live="polite"></div>
-
-        <div class="filter-panel">
-          <div class="filter-top-row">
-            <div class="search-box">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-              <input type="text" id="search-input" placeholder="Tìm món ăn, quán ngon, địa điểm (vd: bun cha ca, che sau, com ga, rung dua...)" autocomplete="off" />
-              <button class="search-clear hidden" id="search-clear" title="Xóa tìm kiếm" aria-label="Xóa tìm kiếm">&times;</button>
-              <div class="search-suggestions hidden" id="search-suggestions" role="listbox" aria-label="Gợi ý tìm kiếm"></div>
+        <!-- Collapsible Filter Drawer -->
+        <div class="filter-drawer hidden" id="filter-drawer-panel" role="region" aria-label="Bộ lọc nâng cao">
+          <div class="filter-drawer-grid">
+            <div class="filter-drawer-group">
+              <div class="filter-group-title">Khung giờ</div>
+              <div class="time-pills" id="time-filter" role="group" aria-label="Lọc theo khung giờ"></div>
             </div>
-
-            <div class="area-segmented" id="area-filter" role="group" aria-label="Lọc khu vực"></div>
-
-            <div class="sort-wrap">
+            <div class="filter-drawer-group">
+              <div class="filter-group-title">Sắp xếp</div>
               <label for="sort-select" class="sr-only">Sắp xếp</label>
               <select id="sort-select" class="select-input">
                 <option value="featured">Nổi bật nhất</option>
@@ -175,35 +155,67 @@
               </select>
             </div>
           </div>
-
-          <div class="filter-subrows">
-            <div class="category-pills" id="category-filter" role="group" aria-label="Lọc danh mục"></div>
-            <div class="time-slot-bar">
-              <span class="filter-row-label">Khung giờ:</span>
-              <div class="time-pills" id="time-filter" role="group" aria-label="Lọc theo khung giờ"></div>
-            </div>
-            <div class="quick-filter-bar">
-              <span class="filter-row-label">Lọc nhanh:</span>
-              <button type="button" class="quick-pill" id="trending-btn">🔥 Hot MXH</button>
-              <button type="button" class="quick-pill accent-pill" id="random-pick-btn">🎲 Hôm nay ăn gì?</button>
-              <button type="button" class="quick-pill" id="open-now-btn">🟢 Đang mở cửa</button>
-              <button type="button" class="quick-pill" id="high-rated-btn">★ Đánh giá ≥ 4.7</button>
-              <button type="button" class="quick-pill" id="budget-btn">💸 Bình dân &lt; 60k</button>
-              <button type="button" class="quick-pill" id="vegan-btn">🥬 Quán chay</button>
-              <button type="button" class="quick-pill" id="late-night-btn">🌙 Mở khuya</button>
-              <button type="button" class="quick-pill" id="near-me-btn">📍 Gần tôi nhất</button>
-              <button type="button" class="quick-pill accent-pill" id="quick-radar-map-btn">🔍 Quét quán quanh đây</button>
+          <div class="filter-drawer-group filter-drawer-quick">
+            <div class="filter-group-title">Tiêu chí nhanh</div>
+            <div class="quick-filter-chips">
+              <button type="button" class="quick-pill" id="trending-btn">Michelin &amp; Hot MXH</button>
+              <button type="button" class="quick-pill" id="open-now-btn">Đang mở cửa</button>
+              <button type="button" class="quick-pill" id="high-rated-btn">Đánh giá ≥ 4.7</button>
+              <button type="button" class="quick-pill" id="budget-btn">Bình dân &lt; 60k</button>
+              <button type="button" class="quick-pill" id="vegan-btn">Quán chay</button>
+              <button type="button" class="quick-pill" id="late-night-btn">Mở khuya</button>
+              <button type="button" class="quick-pill" id="near-me-btn">Gần tôi nhất</button>
+              <button type="button" class="quick-pill" id="quick-radar-map-btn">Quét quán trên bản đồ</button>
             </div>
           </div>
+          <div class="filter-drawer-footer">
+            <button type="button" class="btn-link" id="drawer-reset-btn">Đặt lại tất cả</button>
+            <button type="button" class="btn btn-primary btn-sm" id="close-filter-drawer-btn">Xem kết quả</button>
+          </div>
+        </div>
+
+        <!-- Smart Live Event Notice Bar -->
+        <div class="event-notice-bar hidden" id="event-notice-bar" role="status" aria-live="polite"></div>
+
+        <!-- Editorial Curated Collections Strip (Hidden when filtering) -->
+        <div class="editorial-strip" id="editorial-collections" aria-label="Tuyển chọn nổi bật">
+          <button type="button" class="editorial-tile" data-collection="trending">
+            <img src="images/mi-quang.jpg?v=17" alt="Michelin &amp; Hot MXH" loading="lazy" />
+            <div class="editorial-tile-overlay">
+              <span class="editorial-tile-kicker">Tuyển chọn</span>
+              <strong>Michelin &amp; Hot MXH</strong>
+            </div>
+          </button>
+          <button type="button" class="editorial-tile" data-collection="open">
+            <img src="images/hero-hoian.jpg?v=17" alt="Đang mở cửa" loading="lazy" />
+            <div class="editorial-tile-overlay">
+              <span class="editorial-tile-kicker">Ghé ngay</span>
+              <strong>Đang mở cửa</strong>
+            </div>
+          </button>
+          <button type="button" class="editorial-tile" data-collection="budget">
+            <img src="images/banh-xeo.jpg?v=17" alt="Bình dân dưới 60k" loading="lazy" />
+            <div class="editorial-tile-overlay">
+              <span class="editorial-tile-kicker">Ăn ngon giá mềm</span>
+              <strong>Bình dân &lt; 60k</strong>
+            </div>
+          </button>
+          <button type="button" class="editorial-tile" data-collection="planner">
+            <img src="images/ba-na-golden-bridge.jpg?v=17" alt="Lịch trình Đà Nẵng Hội An" loading="lazy" />
+            <div class="editorial-tile-overlay">
+              <span class="editorial-tile-kicker">Trợ lý chuyến đi</span>
+              <strong>Lịch trình 1–14 ngày</strong>
+            </div>
+          </button>
         </div>
 
         <div class="results-meta">
           <div class="results-meta-left">
-            <p id="results-count">Đang hiển thị <strong>56</strong> địa điểm</p>
+            <p id="results-count">Đang hiển thị <strong>515</strong> địa điểm</p>
           </div>
           <div class="results-meta-right">
             <button class="btn-link hidden" id="reset-filters-btn">Xóa bộ lọc</button>
-            <button class="btn btn-outline btn-sm" id="inline-contribute-btn">+ Chia sẻ quán ngon</button>
+            <button class="btn btn-outline btn-sm" id="inline-contribute-btn">+ Đóng góp quán ngon</button>
           </div>
         </div>
 
@@ -1141,6 +1153,6 @@
   </nav>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-  <script type="module" src="app.js?v=45"></script>
+  <script type="module" src="app.js?v=46"></script>
 </body>
 </html>
