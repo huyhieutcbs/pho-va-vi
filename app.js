@@ -1,4 +1,4 @@
-import { AREAS, CATEGORIES, DEFAULT_JOURNAL, DEFAULT_TRIP, PLACES, TIME_SLOTS, TRIP_TEMPLATES } from './data.js?v=40';
+import { AREAS, CATEGORIES, DEFAULT_JOURNAL, DEFAULT_TRIP, PLACES, TIME_SLOTS, TRIP_TEMPLATES } from './data.js?v=42';
 import {
   AREA_LABELS_EN,
   CATEGORY_LABELS_EN,
@@ -6,7 +6,7 @@ import {
   TEMPLATE_EN,
   TIME_SLOT_LABELS_EN,
   UI_STRINGS,
-} from './i18n.js?v=40';
+} from './i18n.js?v=42';
 import {
   ADMIN_PIN,
   clearRuntimeSupabaseConfig,
@@ -26,7 +26,7 @@ import {
   sbUpsertPlace,
   SUPABASE_SCHEMA_SQL,
   testSupabaseConnection,
-} from './supabase-config.js?v=40';
+} from './supabase-config.js?v=42';
 
 const STORAGE_KEYS = {
   favorites: 'phovavi_favorites_v1',
@@ -377,10 +377,20 @@ function getAllPlaces() {
     (p) => p.isBulkCatalog && !p.isGoogleTop && !isPlacePending(p) && !isEventRecord(p) && !curatedIds.has(p.id)
   );
 
-  // Order: Fresh user contributions -> 42 curated flagship spots -> Google Maps 4.5+ top-rated -> OSM catalog
+  // Order: Iconic curated & Michelin spots first (sorted by prominence) -> Google Maps 4.5+ -> Community contributions -> OSM catalog
+  const rankedCurated = [...mergedCurated].sort((a, b) => {
+    const scoreOf = (p) => {
+      const michelinBonus = isTrendingPlace(p) ? 140 : 0;
+      const ratingScore = (Number(p.rating) || 4.5) * 45;
+      const popScore = Math.min(260, Math.log10((Number(p.reviewCount) || 10) + 1) * 70);
+      return michelinBonus + ratingScore + popScore;
+    };
+    return scoreOf(b) - scoreOf(a);
+  });
+
   const seen = new Set();
   const combined = [];
-  for (const p of [...personalContributed, ...mergedCurated, ...googleTop, ...osmCatalog]) {
+  for (const p of [...rankedCurated, ...googleTop, ...personalContributed, ...osmCatalog]) {
     const key = normalizeText(p.name);
     if (seen.has(key)) continue;
     seen.add(key);
@@ -466,11 +476,12 @@ function applyLanguageUI() {
   if (searchInput) searchInput.placeholder = t('searchPlaceholder');
 
   const sortSelect = document.getElementById('sort-select');
-  if (sortSelect && sortSelect.options.length >= 4) {
+  if (sortSelect && sortSelect.options.length >= 5) {
     sortSelect.options[0].textContent = t('sortFeatured');
-    sortSelect.options[1].textContent = t('sortRating');
-    sortSelect.options[2].textContent = t('sortPriceAsc');
-    sortSelect.options[3].textContent = t('sortPriceDesc');
+    sortSelect.options[1].textContent = state.lang === 'en' ? 'Newest updates' : 'Mới cập nhật nhất';
+    sortSelect.options[2].textContent = t('sortRating');
+    sortSelect.options[3].textContent = t('sortPriceAsc');
+    sortSelect.options[4].textContent = t('sortPriceDesc');
   }
 
   setText('.time-slot-bar .filter-row-label', t('timeSlotLabel'));
@@ -967,6 +978,13 @@ function getFilteredPlaces() {
 
   if (state.nearMe && state.userLocation) {
     list = [...list].sort((a, b) => (getPlaceDistanceKm(a) ?? 9999) - (getPlaceDistanceKm(b) ?? 9999));
+  } else if (state.sort === 'newest') {
+    list = [...list].sort((a, b) => {
+      const aComm = a.isUserContributed && !a.isBulkCatalog ? 1 : 0;
+      const bComm = b.isUserContributed && !b.isBulkCatalog ? 1 : 0;
+      if (aComm !== bComm) return bComm - aComm;
+      return 0;
+    });
   } else if (state.sort === 'rating') {
     list = [...list].sort((a, b) => getPlaceStats(b).rating - getPlaceStats(a).rating);
   } else if (state.sort === 'price-asc') {
