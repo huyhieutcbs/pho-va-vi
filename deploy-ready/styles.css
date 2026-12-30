@@ -4180,11 +4180,11 @@ body.dark-theme .leaflet-popup-tip {
   --shadow-md: 0 14px 36px rgba(34, 24, 18, 0.1);
 }
 
-[data-theme='dark'] {
+body.dark-theme {
   --bg: #13100E;
   --surface: #1B1714;
-  --surface-alt: #241F1B;
-  --border: rgba(255, 244, 230, 0.1);
+  --surface-alt: #26201C;
+  --border: rgba(255, 244, 230, 0.11);
 }
 
 /* Refined Topbar */
@@ -4395,7 +4395,7 @@ body.dark-theme .leaflet-popup-tip {
   font-weight: 700;
 }
 
-[data-theme='dark'] .place-rating {
+body.dark-theme .place-rating {
   color: #FBBF24;
   background: rgba(251, 191, 36, 0.15);
 }
