@@ -1156,6 +1156,7 @@ function renderPlacesGrid() {
     state.lateNightOnly ||
     state.nearMe;
   resetBtn.classList.toggle('hidden', !isFiltered);
+  document.getElementById('editorial-reel-banner')?.classList.toggle('hidden', isFiltered);
   document.getElementById('editorial-collections')?.classList.toggle('hidden', isFiltered);
   resultsCount.innerHTML = t('showingCount', list.length, getAllPlaces().length);
 
