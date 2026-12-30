@@ -1,4 +1,4 @@
-import { AREAS, CATEGORIES, DEFAULT_JOURNAL, DEFAULT_TRIP, PLACES, TIME_SLOTS, TRIP_TEMPLATES } from './data.js?v=42';
+import { AREAS, CATEGORIES, DEFAULT_JOURNAL, DEFAULT_TRIP, PLACES, TIME_SLOTS, TRIP_TEMPLATES } from './data.js?v=43';
 import {
   AREA_LABELS_EN,
   CATEGORY_LABELS_EN,
@@ -6,7 +6,7 @@ import {
   TEMPLATE_EN,
   TIME_SLOT_LABELS_EN,
   UI_STRINGS,
-} from './i18n.js?v=42';
+} from './i18n.js?v=43';
 import {
   ADMIN_PIN,
   clearRuntimeSupabaseConfig,
@@ -26,7 +26,7 @@ import {
   sbUpsertPlace,
   SUPABASE_SCHEMA_SQL,
   testSupabaseConnection,
-} from './supabase-config.js?v=42';
+} from './supabase-config.js?v=43';
 
 const STORAGE_KEYS = {
   favorites: 'phovavi_favorites_v1',
@@ -44,6 +44,17 @@ const STORAGE_KEYS = {
 };
 
 const PAGE_SIZE = 12;
+const SESSION_SHUFFLE_SEED = Math.floor(Math.random() * 1e9) + Date.now();
+
+function sessionHashScore(idStr = '') {
+  let h = SESSION_SHUFFLE_SEED ^ 0x9e3779b9;
+  const s = String(idStr);
+  for (let i = 0; i < s.length; i++) {
+    h = Math.imul(h ^ s.charCodeAt(i), 2654435761);
+  }
+  h = (h ^ (h >>> 16)) >>> 0;
+  return (h % 10000) / 10000; // 0..1 stable during this visit, fresh on every new visit/reload
+}
 
 const DEFAULT_CATEGORY_IMAGES = {
   'dac-san': 'images/mi-quang.jpg',
@@ -377,20 +388,25 @@ function getAllPlaces() {
     (p) => p.isBulkCatalog && !p.isGoogleTop && !isPlacePending(p) && !isEventRecord(p) && !curatedIds.has(p.id)
   );
 
-  // Order: Iconic curated & Michelin spots first (sorted by prominence) -> Google Maps 4.5+ -> Community contributions -> OSM catalog
+  // Order: Fresh per-visit mix of iconic curated & Michelin flagship spots -> Google Maps 4.5+ -> Community -> OSM catalog
   const rankedCurated = [...mergedCurated].sort((a, b) => {
     const scoreOf = (p) => {
-      const michelinBonus = isTrendingPlace(p) ? 140 : 0;
-      const ratingScore = (Number(p.rating) || 4.5) * 45;
-      const popScore = Math.min(260, Math.log10((Number(p.reviewCount) || 10) + 1) * 70);
-      return michelinBonus + ratingScore + popScore;
+      const michelinBonus = isTrendingPlace(p) ? 35 : 0;
+      const ratingScore = (Number(p.rating) || 4.5) * 18;
+      const freshMix = sessionHashScore(p.id) * 180;
+      return michelinBonus + ratingScore + freshMix;
     };
+    return scoreOf(b) - scoreOf(a);
+  });
+
+  const mixedGoogleTop = [...googleTop].sort((a, b) => {
+    const scoreOf = (p) => (Number(p.rating) || 4.5) * 20 + sessionHashScore(p.id) * 60;
     return scoreOf(b) - scoreOf(a);
   });
 
   const seen = new Set();
   const combined = [];
-  for (const p of [...rankedCurated, ...googleTop, ...personalContributed, ...osmCatalog]) {
+  for (const p of [...rankedCurated, ...mixedGoogleTop, ...personalContributed, ...osmCatalog]) {
     const key = normalizeText(p.name);
     if (seen.has(key)) continue;
     seen.add(key);
