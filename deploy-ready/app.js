@@ -1,4 +1,4 @@
-import { AREAS, CATEGORIES, DEFAULT_JOURNAL, DEFAULT_TRIP, PLACES, TIME_SLOTS, TRIP_TEMPLATES } from './data.js?v=44';
+import { AREAS, CATEGORIES, DEFAULT_JOURNAL, DEFAULT_TRIP, PLACES, TIME_SLOTS, TRIP_TEMPLATES } from './data.js?v=45';
 import {
   AREA_LABELS_EN,
   CATEGORY_LABELS_EN,
@@ -6,7 +6,7 @@ import {
   TEMPLATE_EN,
   TIME_SLOT_LABELS_EN,
   UI_STRINGS,
-} from './i18n.js?v=44';
+} from './i18n.js?v=45';
 import {
   ADMIN_PIN,
   clearRuntimeSupabaseConfig,
@@ -26,7 +26,7 @@ import {
   sbUpsertPlace,
   SUPABASE_SCHEMA_SQL,
   testSupabaseConnection,
-} from './supabase-config.js?v=44';
+} from './supabase-config.js?v=45';
 
 const STORAGE_KEYS = {
   favorites: 'phovavi_favorites_v1',
@@ -4027,7 +4027,7 @@ async function exportItineraryAsImage() {
   ctx.fillText('Tạo lịch trình Đà Nẵng – Hội An miễn phí tại:', 108, 1782);
   ctx.fillStyle = '#E5B267';
   ctx.font = '700 32px "Be Vietnam Pro", system-ui, sans-serif';
-  ctx.fillText('phovavi.pages.dev', 108, 1826);
+  ctx.fillText('phovavi.com', 108, 1826);
 
   trackAppEvent('storyExports');
 
@@ -4622,7 +4622,7 @@ function exportPassportAsImage() {
   ctx.fillText('Mở Hộ chiếu Du lịch Đà Nẵng – Hội An miễn phí tại:', 108, 1782);
   ctx.fillStyle = '#E5B267';
   ctx.font = '700 34px "Be Vietnam Pro", system-ui, sans-serif';
-  ctx.fillText('phovavi.pages.dev', 108, 1828);
+  ctx.fillText('phovavi.com', 108, 1828);
 
   const link = document.createElement('a');
   link.href = canvas.toDataURL('image/png');
@@ -5359,7 +5359,7 @@ function init() {
         ? transfers.map((t) => `- ${t.from} → chuyển ${t.to}: ${formatVND(t.amount)}`)
         : ['- Mọi người đã chi đều nhau!']),
       '',
-      'Tạo miễn phí tại: https://phovavi.pages.dev',
+      'Tạo miễn phí tại: https://phovavi.com',
     ];
     try {
       await navigator.clipboard.writeText(lines.join('\n'));
