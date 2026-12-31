@@ -313,7 +313,7 @@ export const EXTRA_PLACES = [
     bestTime: 'Chiều mát 15:30 – 17:30',
     address: 'Đường Hoàng Sa, Bãi Bụt, P. Thọ Quang, Q. Sơn Trà, Đà Nẵng',
     coords: [16.1001, 108.2777],
-    image: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6f/Ch%C3%B9a_Linh_%E1%BB%A8ng%2C_S%C6%A1n_Tr%C3%A0%2C_%C4%90%C3%A0_N%E1%BA%B5ng_3.jpeg/960px-Ch%C3%B9a_Linh_%E1%BB%A8ng%2C_S%C6%A1n_Tr%C3%A0%2C_%C4%90%C3%A0_N%E1%BA%B5ng_3.jpeg',
+    image: 'images/chua-linh-ung.jpg?v=49',
     tags: ['Tâm linh', 'Toàn cảnh biển Mỹ Khê', 'Miễn phí'],
     mustTry: ['Chiêm bái tượng Phật Bà cao nhất Việt Nam', 'Ngắm trọn vịnh Đà Nẵng từ sân chùa', 'Chạy cung đường đèo ven biển Hoàng Sa'],
     localTip: 'Mặc trang phục lịch sự khi vào chánh điện và cẩn thận giữ đồ ăn nhẹ vì thỉnh thoảng có đàn khỉ Sơn Trà ghé chơi ở bãi xe.',

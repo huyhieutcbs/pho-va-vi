@@ -1,4 +1,4 @@
-const CACHE_NAME = 'phovavi-pwa-v48';
+const CACHE_NAME = 'phovavi-pwa-v49';
 
 const APP_SHELL = [
   './',
@@ -25,6 +25,10 @@ const APP_SHELL = [
   './images/my-khe-beach.jpg',
   './images/ba-na-golden-bridge.jpg',
   './images/dinh-ban-co.jpg',
+  './images/dong-huyen-khong.jpg',
+  './images/chua-linh-ung.jpg',
+  './images/rung-dua-bay-mau.jpg',
+  './images/vinwonders-nam-hoian.jpg',
   './images/og-cover.jpg',
 ];
 

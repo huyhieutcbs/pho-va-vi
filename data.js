@@ -1,4 +1,4 @@
-import { EXTRA_PLACES } from './data-extra.js?v=45';
+import { EXTRA_PLACES } from './data-extra.js?v=49';
 
 export const CATEGORIES = [
   { id: 'all', label: 'Tất cả', color: '#B4432C' },
@@ -379,7 +379,7 @@ export const CORE_PLACES = [
     bestTime: 'Chiều tà 17:00 – 20:30',
     address: 'Đường Bạch Đằng – Trần Phú – Chùa Cầu, TP. Hội An',
     coords: [15.8770, 108.3260],
-    image: 'images/hero-hoian.jpg?v=17',
+    image: 'images/hero-hoian.jpg?v=49',
     tags: ['Di sản UNESCO', 'Đèn lồng', 'Thả hoa đăng'],
     mustTry: ['Check-in Chùa Cầu & hẻm tường vàng', 'Đi thuyền thả hoa đăng sông Hoài', 'Uống nước Mót thảo mộc'],
     localTip: 'Dậy sớm lúc 6h30 sáng để thấy một Hội An yên bình vắng bóng người, sau đó quay lại lúc 18h để đắm chìm trong thế giới đèn lồng lung linh.',
@@ -447,7 +447,7 @@ export const CORE_PLACES = [
     bestTime: 'Bình minh 05:30 – 07:30',
     address: 'Đường Võ Nguyên Giáp & Bán đảo Sơn Trà, Q. Sơn Trà, Đà Nẵng',
     coords: [16.0595, 108.2480],
-    image: 'images/my-khe-beach.jpg?v=17',
+    image: 'images/my-khe-beach.jpg?v=49',
     tags: ['Bình minh', 'Tắm biển', 'Chùa Linh Ứng'],
     mustTry: ['Chèo SUP đón bình minh Mỹ Khê', 'Viếng Chùa Linh Ứng Bãi Bụt', 'Ngắm voọc chà vá chân nâu ở Sơn Trà'],
     localTip: 'Đón bình minh tại bãi tắm Mỹ Khê lúc 5h30 sáng, sau đó chạy xe máy 15 phút lên Chùa Linh Ứng trên bán đảo Sơn Trà khi trời còn mát trong.',
@@ -481,7 +481,7 @@ export const CORE_PLACES = [
     bestTime: 'Sáng 08:30 – 10:30 (có tia nắng xuyên hang)',
     address: '81 Huyền Trân Công Chúa, P. Hòa Hải, Q. Ngũ Hành Sơn, Đà Nẵng',
     coords: [16.0029, 108.2636],
-    image: 'https://commons.wikimedia.org/wiki/Special:FilePath/Sunlight_Huyen_Khong_Cave.jpg?width=900',
+    image: 'images/dong-huyen-khong.jpg?v=49',
     tags: ['Hang động kỳ ảo', 'Tâm linh', 'Trên đường đi Hội An'],
     mustTry: ['Ngắm luồng nắng chiếu vào Động Huyền Không', 'Lên Vọng Giang Đài ngắm toàn cảnh biển Non Nước', 'Thăm Làng đá mỹ nghệ Non Nước'],
     localTip: 'Nằm ngay giữa cung đường từ Đà Nẵng vào Hội An nên cực tiện ghé buổi sáng trên đường di chuyển. Mang giày thể thao để leo bậc đá dễ dàng.',
@@ -515,7 +515,7 @@ export const CORE_PLACES = [
     bestTime: 'Chiều mát 15:00 – 16:45',
     address: 'Thôn Cần Nhân, xã Cẩm Thanh, TP. Hội An',
     coords: [15.8758, 108.3712],
-    image: 'https://commons.wikimedia.org/wiki/Special:FilePath/Basket_Boat_and_the_Bamboo_forest_(Unsplash).jpg?width=900',
+    image: 'images/rung-dua-bay-mau.jpg?v=49',
     tags: ['Thuyền thúng', 'Sinh thái', 'Trải nghiệm vui nhộn'],
     mustTry: ['Ngồi thuyền thúng len lỏi rạch dừa nước', 'Xem múa thúng & quăng chài bắt cá', 'Làm nhẫn và mũ lá dừa thủ công'],
     localTip: 'Đi tầm 15h30 trời dịu nắng, gió sông rất mát. Nếu đi cùng trẻ nhỏ hoặc người lớn tuổi, có thể dặn cô chú chèo thuyền êm ái ngắm cảnh thay vì xoay thúng mạnh.',
