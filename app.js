@@ -4921,6 +4921,60 @@ function init() {
     });
   });
 
+  // Randomize the 4 editorial collection tile photos on every page load
+  (function refreshEditorialCollectionPhotos() {
+    const all = getAllPlaces().filter((p) => p && p.image);
+    const usedImgs = new Set();
+    const pickUnique = (pool, fallbackList) => {
+      const candidates = pool.map((p) => p.image).filter((src) => src && !usedImgs.has(src));
+      const source = candidates.length ? candidates : fallbackList.filter((src) => !usedImgs.has(src));
+      if (!source.length) return fallbackList[0];
+      const chosen = source[Math.floor(Math.random() * source.length)];
+      usedImgs.add(chosen);
+      return chosen;
+    };
+
+    const scenicPool = [
+      'images/ba-na-golden-bridge.jpg?v=17',
+      'images/hero-hoian.jpg?v=49',
+      'images/cau-rong.jpg?v=17',
+      'images/my-khe-beach.jpg?v=49',
+      'images/chua-linh-ung.jpg?v=49',
+      'images/dong-huyen-khong.jpg?v=50',
+      'images/rung-dua-bay-mau.jpg?v=50',
+      'images/vinwonders-nam-hoian.jpg?v=50',
+      'images/dinh-ban-co.jpg?v=33',
+    ];
+
+    const pools = {
+      trending: all.filter((p) => isTrendingPlace(p)),
+      open: all.filter((p) => getOpenStatus(p.openHours).isOpen && (p.category === 'dac-san' || p.category === 'cafe' || p.category === 'hai-san')),
+      budget: all.filter((p) => (Number(p.avgCost) || 0) > 0 && (Number(p.avgCost) || 0) <= 60000 && (p.category === 'dac-san' || p.category === 'cafe')),
+      planner: all.filter((p) => p.category === 'tham-quan' || p.category === 'bien-thien-nhien'),
+    };
+
+    const fallbacks = {
+      trending: ['images/mi-quang.jpg?v=17', 'images/cao-lau.jpg?v=17', 'images/hai-san-danang.jpg?v=17'],
+      open: ['images/cafe-faifo.jpg?v=17', 'images/hero-hoian.jpg?v=49', 'images/banh-mi-phuong.jpg?v=17'],
+      budget: ['images/banh-xeo.jpg?v=17', 'images/mi-quang.jpg?v=17', 'images/banh-mi-phuong.jpg?v=17'],
+      planner: scenicPool,
+    };
+
+    document.querySelectorAll('#editorial-collections [data-collection]').forEach((tile) => {
+      const col = tile.dataset.collection;
+      const imgEl = tile.querySelector('img');
+      if (!imgEl || !pools[col]) return;
+      const nextSrc = col === 'planner'
+        ? pickUnique(scenicPool.map((image) => ({ image })), scenicPool)
+        : pickUnique(pools[col], fallbacks[col]);
+      imgEl.onerror = () => {
+        imgEl.onerror = null;
+        imgEl.src = fallbacks[col][0];
+      };
+      imgEl.src = nextSrc;
+    });
+  })();
+
   // Auto-pan mini-map when switching area in contribute form
   document.getElementById('cp-area').addEventListener('change', (e) => {
     if (e.target.value === 'hoian') {
