@@ -930,7 +930,7 @@ const CATEGORY_SHORT_LABELS = {
   'hai-san': { vi: 'Hải sản', en: 'Seafood' },
   cafe: { vi: 'Cà phê', en: 'Café' },
   'tham-quan': { vi: 'Di sản', en: 'Heritage' },
-  'bien-thien-nhien': { vi: 'Biển & Thiên nhiên', en: 'Beach & Nature' },
+  'bien-thien-nhien': { vi: 'Biển đảo', en: 'Beach' },
 };
 
 function getActiveDrawerFilterCount() {

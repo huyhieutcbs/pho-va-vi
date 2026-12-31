@@ -5286,11 +5286,49 @@ body.dark-theme .card-open-dot.is-open {
     text-align: center;
     padding: 6px 8px;
   }
+  .category-rail-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    padding-bottom: 12px;
+  }
   .category-rail {
-    gap: 20px;
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 2px;
+    overflow: visible;
+    width: 100%;
+  }
+  .cat-rail-item {
+    padding: 6px 2px 8px;
+    gap: 4px;
+    font-size: 0.67rem;
+    min-width: 0;
+  }
+  .cat-rail-icon svg {
+    width: 19px;
+    height: 19px;
+  }
+  .cat-rail-label {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+  }
+  .rail-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    padding-bottom: 0;
+    width: 100%;
+  }
+  .rail-action-btn {
+    justify-content: center;
+    padding: 9px 10px;
+    font-size: 0.8rem;
   }
   .hide-xs {
-    display: none;
+    display: inline;
   }
   .editorial-strip {
     display: grid;
