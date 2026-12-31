@@ -908,7 +908,7 @@ export const EXTRA_PLACES = [
     bestTime: 'Sáng 07:30 – 09:30 hoặc Hoàng hôn 16:30 – 18:00',
     address: 'Đường Hồ Sĩ Dương, P. Thọ Quang, Q. Sơn Trà, Đà Nẵng',
     coords: [16.1016, 108.2571],
-    image: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/8/8d/Ban_dao_Son_Tra.jpg/960px-Ban_dao_Son_Tra.jpg',
+    image: 'images/son-tra-marina.jpg?v=54',
     tags: ['🔥 Hot MXH', 'Check-in Santorini', 'View biển Sơn Trà'],
     mustTry: ['Trà trái cây nhiệt đới & cà phê muối', 'Check-in vòm cổng trắng xanh nhìn ra vịnh Đà Nẵng', 'Ngắm hoàng hôn bên bến du thuyền'],
     localTip: 'Đi vào buổi sáng sớm (7h30–9h) hoặc sau 16h để ánh nắng xiên đẹp nhất và đỡ chói mắt khi chụp ảnh ngoài trời.',
