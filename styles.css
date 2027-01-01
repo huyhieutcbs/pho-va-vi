@@ -4966,6 +4966,13 @@ body.dark-theme {
     padding: 18px 18px;
     gap: 10px;
   }
+  .editorial-reel-title {
+    font-size: 1.52rem;
+    line-height: 1.24;
+  }
+  .editorial-reel-title em {
+    display: block;
+  }
   .editorial-reel-pill {
     font-size: 0.72rem;
     padding: 5px 10px;

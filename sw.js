@@ -1,4 +1,4 @@
-const CACHE_NAME = 'phovavi-pwa-v56';
+const CACHE_NAME = 'phovavi-pwa-v57';
 
 const APP_SHELL = [
   './',
