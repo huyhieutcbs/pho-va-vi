@@ -1,4 +1,4 @@
-import { AREAS, CATEGORIES, DEFAULT_JOURNAL, DEFAULT_TRIP, PLACES, TIME_SLOTS, TRIP_TEMPLATES } from './data.js?v=45';
+import { AREAS, CATEGORIES, DEFAULT_JOURNAL, DEFAULT_TRIP, PLACES, TIME_SLOTS, TRIP_TEMPLATES } from './data.js?v=54';
 import {
   AREA_LABELS_EN,
   CATEGORY_LABELS_EN,
@@ -906,27 +906,63 @@ function updateGlobalBadges() {
   document.getElementById('badge-favorites').textContent = state.favorites.length;
 
   const totalReviews = allPlaces.reduce((sum, p) => sum + getPlaceStats(p).count, 0);
-  document.getElementById('stat-places').textContent = allPlaces.length;
-  document.getElementById('stat-reviews').textContent = totalReviews.toLocaleString('vi-VN') + '+';
+  const statPlacesEl = document.getElementById('stat-places');
+  if (statPlacesEl) statPlacesEl.textContent = allPlaces.length;
+  const statReviewsEl = document.getElementById('stat-reviews');
+  if (statReviewsEl) statReviewsEl.textContent = totalReviews.toLocaleString('vi-VN') + '+';
   const heroExploreBtn = document.getElementById('hero-cta-explore');
   if (heroExploreBtn) heroExploreBtn.textContent = t('heroExploreBtn', allPlaces.length);
 }
 
-/* ==================== EXPLORE VIEW ==================== */
+/* ==================== EXPLORE VIEW (V46 AIRBNB x MICHELIN) ==================== */
+const CATEGORY_ICONS = {
+  all: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>',
+  'dac-san': '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11h16a8 8 0 0 1-16 0Z"/><path d="M8 19h8"/><path d="M12 3v4"/><path d="M8.5 5v2"/><path d="M15.5 5v2"/></svg>',
+  'hai-san': '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 12c.94-3.46 4.94-6 8.5-6 3.56 0 6.06 2.54 7 6-.94 3.47-3.44 6-7 6s-7.56-2.53-8.5-6Z"/><path d="M18 12v.5"/><path d="M16 17.93a9.77 9.77 0 0 1 0-11.86"/><path d="M7 10.67C5.67 9.67 3.67 9 2 9c1.33 1.33 1.33 4.67 0 6 1.67 0 3.67-.67 5-1.67"/></svg>',
+  cafe: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M17 8h1a4 4 0 1 1 0 8h-1"/><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z"/><line x1="6" y1="2" x2="6" y2="4"/><line x1="10" y1="2" x2="10" y2="4"/><line x1="14" y1="2" x2="14" y2="4"/></svg>',
+  'tham-quan': '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M5 21V9l7-5 7 5v12"/><path d="M9 21v-6h6v6"/></svg>',
+  'bien-thien-nhien': '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M2 16c1.5-1.5 3.5-1.5 5 0s3.5 1.5 5 0 3.5-1.5 5 0 3.5 1.5 5 0"/><path d="M2 20c1.5-1.5 3.5-1.5 5 0s3.5 1.5 5 0 3.5-1.5 5 0 3.5 1.5 5 0"/><circle cx="12" cy="8" r="3.5"/></svg>',
+};
+
+const CATEGORY_SHORT_LABELS = {
+  all: { vi: 'Tất cả', en: 'All' },
+  'dac-san': { vi: 'Đặc sản', en: 'Local Food' },
+  'hai-san': { vi: 'Hải sản', en: 'Seafood' },
+  cafe: { vi: 'Cà phê', en: 'Café' },
+  'tham-quan': { vi: 'Di sản', en: 'Heritage' },
+  'bien-thien-nhien': { vi: 'Biển đảo', en: 'Beach' },
+};
+
+function getActiveDrawerFilterCount() {
+  let count = 0;
+  if (state.timeSlot !== 'all') count++;
+  if (state.trendingOnly) count++;
+  if (state.openNow) count++;
+  if (state.minRating >= 4.7) count++;
+  if (state.budgetOnly) count++;
+  if (state.veganOnly) count++;
+  if (state.lateNightOnly) count++;
+  if (state.nearMe) count++;
+  if (state.sort && state.sort !== 'featured') count++;
+  return count;
+}
+
 function renderExploreFilters() {
   const areaWrap = document.getElementById('area-filter');
   areaWrap.innerHTML = AREAS.map(
     (a) =>
-      `<button class="area-btn ${state.area === a.id ? 'active' : ''}" data-area="${a.id}">${getAreaLabel(a)}</button>`
+      `<button class="area-btn ${state.area === a.id ? 'active' : ''}" data-area="${a.id}">${a.id === 'all' ? (state.lang === 'en' ? 'All' : 'Tất cả') : getAreaLabel(a)}</button>`
   ).join('');
 
   const catWrap = document.getElementById('category-filter');
   catWrap.innerHTML = CATEGORIES.map((c) => {
-    const label = state.lang === 'en' ? CATEGORY_LABELS_EN[c.id] || c.label : c.label;
+    const shortObj = CATEGORY_SHORT_LABELS[c.id];
+    const label = shortObj ? shortObj[state.lang === 'en' ? 'en' : 'vi'] : c.label;
+    const iconSvg = CATEGORY_ICONS[c.id] || CATEGORY_ICONS.all;
     return `
-      <button class="cat-pill ${state.category === c.id ? 'active' : ''}" data-cat="${c.id}">
-        <span class="cat-dot" style="background:${c.color}"></span>
-        ${label}
+      <button type="button" class="cat-rail-item ${state.category === c.id ? 'active' : ''}" data-cat="${c.id}">
+        <span class="cat-rail-icon" aria-hidden="true">${iconSvg}</span>
+        <span class="cat-rail-label">${label}</span>
       </button>
     `;
   }).join('');
@@ -946,7 +982,7 @@ function renderExploreFilters() {
     });
   });
 
-  catWrap.querySelectorAll('.cat-pill').forEach((btn) => {
+  catWrap.querySelectorAll('.cat-rail-item').forEach((btn) => {
     btn.addEventListener('click', () => {
       state.category = btn.dataset.cat;
       state.visibleCount = PAGE_SIZE;
@@ -971,6 +1007,15 @@ function renderExploreFilters() {
   document.getElementById('vegan-btn')?.classList.toggle('active', state.veganOnly);
   document.getElementById('late-night-btn')?.classList.toggle('active', state.lateNightOnly);
   document.getElementById('near-me-btn')?.classList.toggle('active', state.nearMe);
+
+  const activeCount = getActiveDrawerFilterCount();
+  const countDot = document.getElementById('active-filter-badge');
+  const toggleBtn = document.getElementById('toggle-filter-drawer-btn');
+  if (countDot) {
+    countDot.textContent = String(activeCount);
+    countDot.classList.toggle('hidden', activeCount === 0);
+  }
+  toggleBtn?.classList.toggle('has-active', activeCount > 0);
 }
 
 function getFilteredPlaces() {
@@ -1022,55 +1067,45 @@ function buildPlaceCardHTML(rawPlace) {
   const distKm = getPlaceDistanceKm(place);
   const openStatus = getOpenStatus(place.openHours);
 
+  const shortCatObj = CATEGORY_SHORT_LABELS[place.category];
+  const shortCat = shortCatObj ? shortCatObj[state.lang === 'en' ? 'en' : 'vi'] : cat.label;
+
+  let subtleBadge = '';
+  if (isTrendingPlace(rawPlace)) {
+    subtleBadge = `<span class="card-editorial-flag">Michelin · Hot</span>`;
+  } else if (place.isUserContributed && !place.isBulkCatalog) {
+    subtleBadge = `<span class="card-editorial-flag">${place.isCommunityShared ? t('badgeCommunity') : t('badgeUserAdded')}</span>`;
+  }
+
   return `
-    <article class="place-card" data-place-id="${place.id}">
-      <div class="card-media" data-open-detail="${place.id}">
+    <article class="place-card" data-place-id="${place.id}" data-open-detail="${place.id}">
+      <div class="card-media">
         <img src="${place.image}" alt="${escapeHTML(place.name)}" loading="lazy" onerror="this.onerror=null;this.src='${fallbackImg}';" />
-        <div class="card-top-badges">
-          <div class="badge-group-left">
-            <span class="badge-pill">
-              <span class="cat-dot" style="background:${cat.color}"></span>
-              ${cat.label}
-            </span>
-            ${
-              place.isUserContributed
-                ? `<span class="badge-pill badge-user-added">${place.isCommunityShared ? t('badgeCommunity') : t('badgeUserAdded')}</span>`
-                : ''
-            }
-          </div>
-          <button class="fav-icon-btn ${isFav ? 'is-fav' : ''}" data-toggle-fav="${place.id}" title="${isFav ? 'Bỏ yêu thích' : 'Lưu yêu thích'}" aria-label="Favorite">
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1">
-              <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>
-            </svg>
-          </button>
-        </div>
-        <span class="card-area-tag">${escapeHTML(place.areaLabel)}</span>
-        ${distKm !== null ? `<span class="distance-badge">${distKm < 1 ? `${Math.round(distKm * 1000)} m` : `${distKm.toFixed(1)} km`}</span>` : ''}
+        ${subtleBadge}
+        <button type="button" class="fav-icon-btn ${isFav ? 'is-fav' : ''}" data-toggle-fav="${place.id}" title="${isFav ? 'Bỏ yêu thích' : 'Lưu yêu thích'}" aria-label="Favorite">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>
+          </svg>
+        </button>
+        <button type="button" class="quick-trip-fab" data-quick-add-trip="${place.id}" title="${t('btnAddTripShort')}" aria-label="${t('btnAddTripShort')}">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        </button>
       </div>
 
       <div class="card-body">
-        <div class="card-header-line">
-          <h3 class="card-title" data-open-detail="${place.id}">${escapeHTML(place.name)}</h3>
-          <span class="rating-chip">★ ${stats.rating} <small>(${stats.count})</small></span>
+        <div class="card-row-top">
+          <h3 class="card-title">${escapeHTML(place.name)}</h3>
+          <span class="card-rating">★ ${stats.rating}</span>
         </div>
-        <p class="card-subtitle">${escapeHTML(place.subtitle)}</p>
-
-        <div class="card-tags">
-          ${getVisibleTags(place.tags).map((tag) => `<span class="soft-tag">${escapeHTML(tag)}</span>`).join('')}
+        <div class="card-row-meta">
+          <span>${escapeHTML(place.areaLabel)}</span>
+          <span class="meta-sep">·</span>
+          <span>${escapeHTML(shortCat)}</span>
+          ${distKm !== null ? `<span class="meta-sep">·</span><span>${distKm < 1 ? `${Math.round(distKm * 1000)}m` : `${distKm.toFixed(1)}km`}</span>` : ''}
         </div>
-
-        <div class="card-footer">
-          <div class="card-price">
-            <div class="card-status-row">
-              <span>${escapeHTML(place.priceRange)}</span>
-              <span class="open-status-pill is-${openStatus.statusClass}">● ${openStatus.label}</span>
-            </div>
-            <span>${t('bestTimePrefix')}: ${escapeHTML(place.bestTime)}</span>
-          </div>
-          <div class="card-actions">
-            <button class="btn btn-outline btn-sm" data-open-detail="${place.id}">${t('btnDetail')}</button>
-            <button class="btn btn-primary btn-sm" data-quick-add-trip="${place.id}">${t('btnAddTripShort')}</button>
-          </div>
+        <div class="card-row-bottom">
+          <span class="card-price-val">${escapeHTML(place.priceRange)}</span>
+          <span class="card-open-dot is-${openStatus.statusClass}">${openStatus.label}</span>
         </div>
       </div>
     </article>
@@ -1080,7 +1115,7 @@ function buildPlaceCardHTML(rawPlace) {
 function attachCardInteractions(container) {
   container.querySelectorAll('[data-open-detail]').forEach((el) => {
     el.addEventListener('click', (e) => {
-      if (e.target.closest('[data-toggle-fav]')) return;
+      if (e.target.closest('[data-toggle-fav]') || e.target.closest('[data-quick-add-trip]')) return;
       openPlaceModal(el.dataset.openDetail);
     });
   });
@@ -1121,6 +1156,8 @@ function renderPlacesGrid() {
     state.lateNightOnly ||
     state.nearMe;
   resetBtn.classList.toggle('hidden', !isFiltered);
+  document.getElementById('editorial-reel-banner')?.classList.toggle('hidden', isFiltered);
+  document.getElementById('editorial-collections')?.classList.toggle('hidden', isFiltered);
   resultsCount.innerHTML = t('showingCount', list.length, getAllPlaces().length);
 
   if (list.length === 0) {
@@ -4842,13 +4879,101 @@ function init() {
   });
 
   // Hero & Contribute triggers
-  document.getElementById('hero-cta-explore').addEventListener('click', () => {
-    document.getElementById('explore-list-anchor').scrollIntoView({ behavior: 'smooth' });
+  document.getElementById('hero-cta-explore')?.addEventListener('click', () => {
+    document.getElementById('explore-list-anchor')?.scrollIntoView({ behavior: 'smooth' });
   });
-  document.getElementById('hero-cta-planner').addEventListener('click', () => switchTab('planner'));
-  document.getElementById('hero-cta-contribute').addEventListener('click', openContributeModal);
-  document.getElementById('topbar-contribute-btn').addEventListener('click', openContributeModal);
-  document.getElementById('inline-contribute-btn').addEventListener('click', openContributeModal);
+  document.getElementById('hero-cta-planner')?.addEventListener('click', () => switchTab('planner'));
+  document.getElementById('hero-cta-contribute')?.addEventListener('click', openContributeModal);
+  document.getElementById('topbar-contribute-btn')?.addEventListener('click', openContributeModal);
+  document.getElementById('inline-contribute-btn')?.addEventListener('click', openContributeModal);
+
+  // V46 Filter Drawer & Editorial Collections
+  const filterDrawerBtn = document.getElementById('toggle-filter-drawer-btn');
+  const filterDrawerPanel = document.getElementById('filter-drawer-panel');
+  const setFilterDrawerOpen = (open) => {
+    if (!filterDrawerPanel || !filterDrawerBtn) return;
+    filterDrawerPanel.classList.toggle('hidden', !open);
+    filterDrawerBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    filterDrawerBtn.classList.toggle('is-open', open);
+  };
+  filterDrawerBtn?.addEventListener('click', () => {
+    setFilterDrawerOpen(filterDrawerPanel?.classList.contains('hidden'));
+  });
+  document.getElementById('close-filter-drawer-btn')?.addEventListener('click', () => setFilterDrawerOpen(false));
+  document.getElementById('drawer-reset-btn')?.addEventListener('click', () => {
+    resetExploreFilters();
+    setFilterDrawerOpen(false);
+  });
+
+  document.querySelectorAll('#editorial-collections [data-collection]').forEach((tile) => {
+    tile.addEventListener('click', () => {
+      const col = tile.dataset.collection;
+      if (col === 'planner') {
+        switchTab('planner');
+        return;
+      }
+      resetExploreFilters();
+      if (col === 'trending') state.trendingOnly = true;
+      else if (col === 'open') state.openNow = true;
+      else if (col === 'budget') state.budgetOnly = true;
+      renderExploreFilters();
+      renderPlacesGrid();
+    });
+  });
+
+  // Randomize the 4 editorial collection tile photos on every page load
+  (function refreshEditorialCollectionPhotos() {
+    const all = getAllPlaces().filter((p) => p && p.image);
+    const usedImgs = new Set();
+    const pickUnique = (pool, fallbackList) => {
+      const candidates = pool.map((p) => p.image).filter((src) => src && !usedImgs.has(src));
+      const source = candidates.length ? candidates : fallbackList.filter((src) => !usedImgs.has(src));
+      if (!source.length) return fallbackList[0];
+      const chosen = source[Math.floor(Math.random() * source.length)];
+      usedImgs.add(chosen);
+      return chosen;
+    };
+
+    const scenicPool = [
+      'images/ba-na-golden-bridge.jpg?v=17',
+      'images/hero-hoian.jpg?v=49',
+      'images/cau-rong.jpg?v=17',
+      'images/my-khe-beach.jpg?v=49',
+      'images/chua-linh-ung.jpg?v=49',
+      'images/dong-huyen-khong.jpg?v=50',
+      'images/rung-dua-bay-mau.jpg?v=50',
+      'images/vinwonders-nam-hoian.jpg?v=50',
+      'images/dinh-ban-co.jpg?v=33',
+    ];
+
+    const pools = {
+      trending: all.filter((p) => isTrendingPlace(p)),
+      open: all.filter((p) => getOpenStatus(p.openHours).isOpen && (p.category === 'dac-san' || p.category === 'cafe' || p.category === 'hai-san')),
+      budget: all.filter((p) => (Number(p.avgCost) || 0) > 0 && (Number(p.avgCost) || 0) <= 60000 && (p.category === 'dac-san' || p.category === 'cafe')),
+      planner: all.filter((p) => p.category === 'tham-quan' || p.category === 'bien-thien-nhien'),
+    };
+
+    const fallbacks = {
+      trending: ['images/mi-quang.jpg?v=17', 'images/cao-lau.jpg?v=17', 'images/hai-san-danang.jpg?v=17'],
+      open: ['images/cafe-faifo.jpg?v=17', 'images/hero-hoian.jpg?v=49', 'images/banh-mi-phuong.jpg?v=17'],
+      budget: ['images/banh-xeo.jpg?v=17', 'images/mi-quang.jpg?v=17', 'images/banh-mi-phuong.jpg?v=17'],
+      planner: scenicPool,
+    };
+
+    document.querySelectorAll('#editorial-collections [data-collection]').forEach((tile) => {
+      const col = tile.dataset.collection;
+      const imgEl = tile.querySelector('img');
+      if (!imgEl || !pools[col]) return;
+      const nextSrc = col === 'planner'
+        ? pickUnique(scenicPool.map((image) => ({ image })), scenicPool)
+        : pickUnique(pools[col], fallbacks[col]);
+      imgEl.onerror = () => {
+        imgEl.onerror = null;
+        imgEl.src = fallbacks[col][0];
+      };
+      imgEl.src = nextSrc;
+    });
+  })();
 
   // Auto-pan mini-map when switching area in contribute form
   document.getElementById('cp-area').addEventListener('change', (e) => {
